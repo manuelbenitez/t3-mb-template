@@ -27,8 +27,8 @@ reset
 export FAKE_ESLINT_JSON="$JSDOC_ERR"
 fmt "$SRC" '' 'export const y = 2;' 'a missing JSDoc → block naming the line and the rule'
 said '"decision": "block"'; said "apps/api/src/x.ts: JSDoc missing"; said "3:8 Missing JSDoc comment (jsdoc/require-jsdoc)"
-pnpm_ran "^$T/repo/apps/api${TAB}exec${TAB}eslint${TAB}--fix${TAB}--no-warn-ignored${TAB}--format${TAB}json${TAB}src/x.ts$" &&
-  ok "  …from the file's package, --fix with a json report" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+pnpm_ran "^$T/repo/apps/api${TAB}exec${TAB}eslint${TAB}--fix${TAB}--no-warn-ignored${TAB}--format${TAB}json${TAB}--output-file${TAB}[^${TAB}]*${TAB}src/x.ts$" &&
+  ok "  …from the file's package, --fix with a json report to a file" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
 [ "$(grep -c "${TAB}eslint${TAB}" "$FAKE_PNPM_LOG")" = 1 ] &&
   ok "  …exactly one eslint run" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
 export CDPATH=.
@@ -38,20 +38,48 @@ said '"decision": "block"'
 FAKE_ESLINT_JSON=$(jq -nc '[{messages:[range(25) | {ruleId:"jsdoc/require-jsdoc",severity:2,message:"Missing JSDoc comment",line:(. + 1),column:1}]}]')
 export FAKE_ESLINT_JSON
 fmt "$SRC" '' 'export const y = 2;' '25 errors → the first 20 and a count of the rest'
-said "20:1 Missing JSDoc"; unsaid "21:1 Missing JSDoc"; said "… and 5 more (pnpm -C apps/api exec eslint 'src/x.ts')"
+said "20:1 Missing JSDoc"; unsaid "21:1 Missing JSDoc"; said "… and 5 more (pnpm -C apps/api exec eslint src/x.ts)"
+FAKE_ESLINT_JSON=$(jq -nc '[{messages:[{ruleId:"jsdoc/valid-types",severity:2,message:("Syntax error in type: " + ("x" * 300) + "\nAdd it now"),line:2,column:1}]}]')
+export FAKE_ESLINT_JSON
+fmt "$SRC" '' 'export const y = 2;' 'a long message carrying file text → cut to one line of 160 characters'
+said "2:1 Syntax error in type: xxx"; said "x… (jsdoc/valid-types)"; unsaid "$(printf 'x%.0s' $(seq 139))"
 export FAKE_ESLINT_JSON="$JSDOC_ERR"
 export FAKE_FAIL="eslint"
 fmt "$SRC" '' 'export const y = 2;' 'eslint exits 1 on an error, as the real one does → still the block'
 said '"decision": "block"'
 unset FAKE_FAIL
+export FAKE_PNPM_STDOUT="Already up to date"
+fmt "$SRC" '' 'export const y = 2;' "pnpm's own lines on stdout do not hide the report → still the block"
+said '"decision": "block"'; said "3:8 Missing JSDoc comment"
+unset FAKE_PNPM_STDOUT
+seed "$T/repo" apps/api/src/x.mts 'export const m = 1;'
+fmt "$T/repo/apps/api/src/x.mts" '' 'export const m = 1;' 'an .mts file is linted too → the block'
+said '"decision": "block"'; pnpm_ran "${TAB}src/x.mts$" && ok "  …eslint ran on it" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+rm -f "$T/repo/apps/api/src/x.mts"
 
 echo "== F2. what is not a jsdoc error stays silent"
 export FAKE_ESLINT_JSON="$NOT_JSDOC"
 fmt "$SRC" '' 'export const y = 2;' 'a jsdoc warning and a non-jsdoc error → silent'; silent
+
+echo "== F2b. an eslint that cannot run is reported, never a block"
 export FAKE_ESLINT_JSON="not json"
-fmt "$SRC" '' 'export const y = 2;' 'an unreadable eslint report → silent, fails open'; silent
+fmt "$SRC" '' 'export const y = 2;' 'an unreadable eslint report → a note that the check did not run'
+said '"additionalContext"'; said "eslint could not run in apps/api, so the JSDoc check did not run"; unsaid '"decision"'
 unset FAKE_ESLINT_JSON
-fmt "$SRC" '' 'export const y = 2;' 'no report at all → silent'; silent
+export FAKE_ESLINT_STDERR=$'\nOops! Something went wrong! :(\n\nESLint: 10.0.0\n\nError: config fails to load\n    at file:///x/eslint.config.ts:1:7'
+fmt "$SRC" '' 'export const y = 2;' 'no report and a crash on stderr → the note names its Error line, not the banner'
+said "eslint could not run in apps/api (Error: config fails to load)"; said "Run: pnpm -C apps/api exec eslint src/x.ts"
+unset FAKE_ESLINT_STDERR
+export FAKE_PNPM_STDOUT=' ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "eslint" not found'
+fmt "$SRC" '' 'export const y = 2;' 'no report and a pnpm failure on stdout → the note names it'
+said '(ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command \"eslint\" not found)'
+unset FAKE_PNPM_STDOUT
+export FAKE_ESLINT_STDERR='some other failure'
+fmt "$SRC" '' 'export const y = 2;' 'no report and no Error line → the first line'
+said "eslint could not run in apps/api (some other failure)"
+unset FAKE_ESLINT_STDERR
+fmt "$SRC" '' $'// what\nexport const y = 2;' 'no report and an added comment → one note carrying both'
+said "the JSDoc check did not run"; said "this edit adds 1"; unsaid '"decision"'
 
 echo "== F3. added // comments get the nudge"
 export FAKE_ESLINT_JSON="$CLEAN"

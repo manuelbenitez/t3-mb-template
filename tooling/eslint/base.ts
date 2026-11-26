@@ -88,13 +88,22 @@ export default tseslint.config(
         "error",
         {
           contexts: ["any"],
-          exemptedBy: ["inheritdoc", "vitest-environment", "jest-environment"],
+          exemptedBy: [
+            "inheritdoc",
+            "vitest-environment",
+            "jest-environment",
+            "jsx",
+            "jsxFrag",
+            "jsxImportSource",
+            "jsxRuntime",
+          ],
         },
       ],
       "jsdoc/check-tag-names": [
         "error",
         {
           typed: true,
+          jsxTags: true,
           enableFixer: false,
           definedTags: ["vitest-environment", "jest-environment"],
         },

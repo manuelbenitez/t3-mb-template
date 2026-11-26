@@ -48,6 +48,71 @@ describe("jsdoc rules", () => {
     assert.deepEqual(lines, [1, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17]);
   });
 
+  it("require JSDoc on bare and default-exported declarations", async () => {
+    const { jsdoc } = await lint(
+      "src/bare.tsx",
+      [
+        "function helper() {}",
+        "class Store {}",
+        "interface Props { a: string }",
+        "type Id = string;",
+        "enum Mode { A }",
+        "export default function Page() {",
+        "  return helper;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const lines = jsdoc
+      .filter((m) => m.ruleId === "jsdoc/require-jsdoc")
+      .map((m) => m.line);
+    assert.deepEqual(lines, [1, 2, 3, 4, 5, 6]);
+  });
+
+  it("accept a documented exported const", async () => {
+    const { jsdoc } = await lint(
+      "src/const.ts",
+      ["/** The retry limit. */", "export const retries = 3;", ""].join("\n"),
+    );
+    assert.deepEqual(jsdoc, []);
+  });
+
+  it("accept one block above an overload set", async () => {
+    const { jsdoc } = await lint(
+      "src/overload.ts",
+      [
+        "/**",
+        " * Parses a value.",
+        " *",
+        " * @param value - The value.",
+        " * @returns The number.",
+        " */",
+        "export function parse(value: string): number;",
+        "export function parse(value: number): number;",
+        "export function parse(value: string | number) {",
+        "  return Number(value);",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(jsdoc, []);
+  });
+
+  it("accept a JSX pragma docblock", async () => {
+    const { jsdoc } = await lint(
+      "src/styled.tsx",
+      [
+        "/** @jsxImportSource @emotion/react */",
+        'import { css } from "@emotion/react";',
+        "",
+        "/** The card styles. */",
+        "export const card = css;",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(jsdoc, []);
+  });
+
   it("accept a complete block", async () => {
     const { jsdoc } = await lint(
       "src/login.ts",

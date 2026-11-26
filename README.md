@@ -84,7 +84,7 @@ The repo ships the hooks, docs and review map that make Claude Code sessions saf
 | `git commit`         | Blocks AI attribution lines, added secrets, code without its `internal-docs/` page, a stale lockfile, type or lint errors in the staged files, and failing related tests |
 | `git push`           | Never to `main`; force pushes need `--force-with-lease`; a branch with an open PR needs `/review` evidence for the pushed commit                                         |
 | `gh pr create`       | Needs the `/review` mark for HEAD, plus the e2e suite's marker when auth changed and the deps smoke when a manifest changed                                              |
-| Editing a file       | prettier + eslint fix, a secret scan, a nudge naming the docs page and skills for that path                                                                              |
+| Editing a file       | prettier + eslint fix, missing JSDoc handed back to Claude, a nudge on added `//` comments, a secret scan, a nudge naming the docs page and skills for that path         |
 | Session start / stop | What the branch still owes (`bash scripts/obligations.sh`); a typecheck of the touched workspaces                                                                        |
 
 Setup: install gstack (`git clone https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`) and `jq`, then add the `ai-review` commit status as a required check on `main`.

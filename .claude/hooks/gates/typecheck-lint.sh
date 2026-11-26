@@ -29,7 +29,7 @@ cd "$TOP" || exit 2
 hook_remedy 'pnpm typecheck && pnpm lint'
 
 staged_paths "$TOP"
-STAGED_TS=$(printf '%s\n' "${STAGED[@]}" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs)$' || true)
+STAGED_TS=$(printf '%s\n' "${STAGED[@]}" | grep -E '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$' || true)
 [ -z "$STAGED_TS" ] && exit 0
 
 # Run typecheck (turbo-cached, fast on no-change subtrees)
