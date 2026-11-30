@@ -51,19 +51,11 @@ cat >"$T/bin/pnpm" <<'SH'
 # --output-file it names, or stdout, prints FAKE_ESLINT_STDERR on stderr and
 # FAKE_PNPM_STDOUT on stdout for any call (pnpm's own lines), and
 # fails when any argument is listed in FAKE_FAIL (e.g. FAKE_FAIL="typecheck vitest").
-# FAKE_ESLINT_HANG=<file>: an eslint call first waits on a child sleep, with
-# "<its pid> <the child's pid>" in <file>, and touches <file>.late once it ends.
 { printf '%s' "$PWD"; printf '\t%s' "$@"; printf '\n'; } >>"${FAKE_PNPM_LOG:-/dev/null}"
 [ -z "${FAKE_PNPM_STDOUT:-}" ] || printf '%s\n' "$FAKE_PNPM_STDOUT"
 case " $* " in *" eslint "*)
   out=/dev/stdout prev=""
   for a in "$@"; do [ "$prev" = --output-file ] && out=$a; prev=$a; done
-  if [ -n "${FAKE_ESLINT_HANG:-}" ]; then
-    sleep 30 &
-    printf '%s %s\n' "$$" "$!" >"$FAKE_ESLINT_HANG"
-    wait
-    : >"$FAKE_ESLINT_HANG.late"
-  fi
   [ -z "${FAKE_ESLINT_JSON:-}" ] || printf '%s\n' "$FAKE_ESLINT_JSON" >"$out"
   [ -z "${FAKE_ESLINT_STDERR:-}" ] || printf '%s\n' "$FAKE_ESLINT_STDERR" >&2 ;;
 esac

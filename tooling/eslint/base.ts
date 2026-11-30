@@ -123,7 +123,7 @@ export default tseslint.config(
             context,
             comment: "JsdocBlock:has(JsdocTag[tag=/^jsx/])",
             message:
-              "A JSX pragma is not JSDoc: put it at the top of the file (above the imports, or followed by a blank line) and document this declaration in its own block.",
+              'A JSX pragma is not JSDoc: put it first in the file, before any code or "use client", with a blank line after it, and document this declaration in its own block.',
           })),
         },
       ],

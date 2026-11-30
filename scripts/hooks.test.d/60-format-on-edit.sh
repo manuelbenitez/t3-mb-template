@@ -136,30 +136,6 @@ export FAKE_ESLINT_JSON="$JSDOC_ERR"
 fmt "$SRC" '' $'// what\nexport const z = 3;' 'a jsdoc error and an added comment → one block carrying both'
 said '"decision": "block"'; said "jsdoc/require-jsdoc"; said "this edit adds 1"
 
-echo "== F3b. the hook's timeout stops eslint, not only the hook"
-mkdir -p "$T/nopgrep"; printf '#!/bin/sh\nexit 2\n' >"$T/nopgrep/pgrep"; chmod +x "$T/nopgrep/pgrep"
-for path in "$PATH" "$T/nopgrep:$PATH"; do
-  case $path in "$T/nopgrep:"*) how="with no working pgrep" ;; *) how="" ;; esac
-  export FAKE_ESLINT_JSON="$JSDOC_ERR" FAKE_ESLINT_HANG="$T/hang.pids"
-  rm -rf "$T/hang.pids" "$T/hang.pids.late" "$T/tmpd"; mkdir -p "$T/tmpd"
-  jq -n --arg f "$SRC" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$f,old_string:"",new_string:"export const y = 2;"}}' >"$T/hang.json"
-  PATH="$path" TMPDIR="$T/tmpd" CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOKS/format-on-edit.sh" <"$T/hang.json" >"$T/hang.out" 2>&1 &
-  hook=$!
-  for _ in $(seq 100); do [ -s "$T/hang.pids" ] && break; sleep 0.05; done
-  kill -TERM "$hook"; wait "$hook"; RC=$?
-  read -r fake child <"$T/hang.pids" || { fake="" child=""; }
-  [ "$RC" = 143 ] && [ -n "$fake" ] && ok "format-on-edit(143): a TERM while eslint runs${how:+ $how} → the hook exits" ||
-    bad "format-on-edit: a TERM while eslint runs${how:+ $how} got rc $RC, eslint pids '${fake:-}' '${child:-}'"
-  for _ in $(seq 40); do
-    alive=""; for p in $fake $child; do [ "$(ps -o stat= -p "$p" 2>/dev/null | cut -c1)" = Z ] || ! kill -0 "$p" 2>/dev/null || alive="$alive $p"; done
-    [ -z "$alive" ] && break; sleep 0.05
-  done
-  [ -z "$alive" ] && ok "  …eslint and its child are stopped" || { bad "  …still running:$alive"; kill $alive 2>/dev/null; }
-  [ ! -e "$T/hang.pids.late" ] && ok "  …and nothing ran on after the hook" || bad "  …the eslint call ran to its end after the hook exited"
-  [ -z "$(ls -A "$T/tmpd")" ] && ok "  …and its temp directory is removed" || bad "  …left behind: $(ls -A "$T/tmpd")"
-done
-unset FAKE_ESLINT_JSON FAKE_ESLINT_HANG
-
 echo "== F4. paths it leaves alone"
 reset
 seed "$T/repo" node_modules/pkg/x.ts 'export const n = 1;'
