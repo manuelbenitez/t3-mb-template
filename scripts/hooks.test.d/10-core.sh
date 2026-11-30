@@ -31,6 +31,11 @@ FAKE_FAIL=vitest gate tests 2 repo 'git commit -m x'
 FAKE_FAIL=eslint gate typecheck-lint 2 repo 'git commit -m x' 'eslint fails on the staged file → blocked'
 pnpm_ran "^$T/repo/apps/api${TAB}exec${TAB}eslint" && ok "  …eslint ran from apps/api" || bad "  …eslint did not run from apps/api: $(cat "$FAKE_PNPM_LOG")"
 gate typecheck-lint 0 repo 'git commit -m x' 'typecheck and lint pass → allowed'
+reset; stage repo apps/api/src/y.mts 'export const y = 1;'
+: >"$FAKE_PNPM_LOG"
+FAKE_FAIL=eslint gate typecheck-lint 2 repo 'git commit -m x' 'eslint fails on a staged .mts → blocked'
+pnpm_ran "exec${TAB}eslint${TAB}.*y\.mts" && ok "  …eslint ran on it" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+FAKE_FAIL=vitest gate tests 2 repo 'git commit -m x' 'the related tests fail for a staged .mts → blocked'
 
 echo "== 2b. the converse: the session root is dirty, the worktree is clean → nothing to gate"
 reset; stage repo apps/api/src/x.ts "$BAD_TS"
@@ -163,6 +168,8 @@ pnpm_ran "^$T/wt${TAB}.*typecheck" && ok "  …typecheck ran in the worktree" ||
 FAKE_FAIL=typecheck stop_hook 0 repo 'clean clone → silent'
 silent
 pnpm_silent && ok "  …and no typecheck ran" || bad "  …but typecheck ran: $(cat "$FAKE_PNPM_LOG")"
+reset; stage wt apps/api/src/y.cts 'export const y = 1;'
+FAKE_FAIL=typecheck stop_hook 2 wt 'a new .cts in the worktree, typecheck fails → wakes'
 
 # =============================================================================
 echo "== 12. an unparseable payload, or an unresolvable tree, fails closed"

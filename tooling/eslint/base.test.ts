@@ -98,6 +98,33 @@ describe("jsdoc rules", () => {
     assert.deepEqual(jsdoc, []);
   });
 
+  it("check an overload block's tags against the first signature", async () => {
+    const block = (name: string) => [
+      "/**",
+      " * Parses a value.",
+      " *",
+      ` * @param ${name} - The value.`,
+      " * @returns The number.",
+      " */",
+      "export function parse(text: string): number;",
+      "export function parse(count: number): number;",
+      "export function parse(input: string | number) {",
+      "  return Number(input);",
+      "}",
+      "",
+    ];
+    const first = await lint("src/overload.ts", block("text").join("\n"));
+    assert.deepEqual(first.jsdoc, []);
+    const implementation = await lint(
+      "src/overload.ts",
+      block("input").join("\n"),
+    );
+    assert.deepEqual(implementation.jsdoc.map((m) => m.ruleId).sort(), [
+      "jsdoc/check-param-names",
+      "jsdoc/require-param",
+    ]);
+  });
+
   it("accept a JSX pragma docblock", async () => {
     const { jsdoc } = await lint(
       "src/styled.tsx",
@@ -111,6 +138,30 @@ describe("jsdoc rules", () => {
       ].join("\n"),
     );
     assert.deepEqual(jsdoc, []);
+  });
+
+  it("reject a JSX pragma docblock as a declaration's JSDoc", async () => {
+    const { jsdoc } = await lint(
+      "src/pragma.tsx",
+      [
+        "/** @jsxRuntime automatic */",
+        "export const foo = 1;",
+        "",
+        "/** @jsxImportSource preact */",
+        "interface Props { a: string }",
+        "",
+        "/** @jsx h */",
+        "function render() {}",
+        "",
+        "/** @jsxFrag Fragment */",
+        "export default class Page {}",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(
+      jsdoc.map((m) => [m.line, m.ruleId]),
+      [1, 4, 7, 10].map((line) => [line, "jsdoc/no-restricted-syntax"]),
+    );
   });
 
   it("accept a complete block", async () => {

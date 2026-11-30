@@ -28,7 +28,7 @@ staged_paths "$TOP"
 CODE=()
 for f in "${STAGED[@]}"; do
   # Code, plus the hooks themselves: the router runs scripts/hooks.test.sh for those.
-  case $f in *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|.claude/hooks/*.sh|scripts/hooks.test.sh|scripts/hooks.test.d/*.sh) CODE+=("$f") ;; esac
+  case $f in *.ts|*.tsx|*.mts|*.cts|*.js|*.jsx|*.mjs|*.cjs|.claude/hooks/*.sh|scripts/hooks.test.sh|scripts/hooks.test.d/*.sh) CODE+=("$f") ;; esac
 done
 [ ${#CODE[@]} -eq 0 ] && exit 0
 hook_remedy "bash scripts/test-changed.sh ${CODE[*]}"

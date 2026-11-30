@@ -40,6 +40,10 @@ gate secret-block 0 repo 'git commit -m x' 'a documented example → passes'
 reset; stage repo apps/api/src/jwt.ts "const t = \"$JWT\";"
 gate secret-block 2 repo 'git commit -m x' 'a three-segment JWT in a .ts → blocked'
 said "JWT literal"
+for ext in mts cts mjs cjs; do
+  reset; stage repo "apps/api/src/jwt.$ext" "const t = \"$JWT\";"
+  gate secret-block 2 repo 'git commit -m x' "the same JWT in a .$ext → blocked"
+done
 reset; stage repo notes.txt "$JWT"
 gate secret-block 0 repo 'git commit -m x' 'the same JWT in a .txt → not a source file'
 reset; stage repo key.txt $'-----BEGIN PRIVATE KEY-----\nMIIE'

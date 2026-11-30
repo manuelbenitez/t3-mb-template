@@ -22,7 +22,7 @@ h=$(grep -nE "BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY" "$f" 2>/dev/null || true)
 
 # JWT-shaped tokens in source (not .env)
 case "$f" in
-  *.ts|*.tsx|*.js|*.jsx)
+  *.ts|*.tsx|*.mts|*.cts|*.js|*.jsx|*.mjs|*.cjs)
     h=$(grep -nE "eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}" "$f" 2>/dev/null || true)
     [ -n "$h" ] && hits+=$'\n'"JWT literal in source:"$'\n'"$h"
     ;;

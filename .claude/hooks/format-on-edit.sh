@@ -8,16 +8,38 @@
 #   - `//` comments the edit added: additionalContext asking to keep only a why.
 #     A nudge, not a gate: a replace_all edit counts as one site, and `/* */`
 #     comments are not counted;
-#   - no readable eslint report (eslint missing, its config failing to load):
+#   - no readable eslint report (eslint missing, its config failing to load),
+#     a file eslint could not parse, or a report jq could not read:
 #     additionalContext saying the JSDoc check did not run.
 # Silent otherwise. Never blocks on its own failure: the commit gate's eslint
-# is the backstop.
+# is the backstop. On a TERM (the hook's timeout) it stops prettier or eslint
+# and their children before it exits, so no --fix lands after it has gone.
 # One script, not two hooks: matching PostToolUse hooks run in parallel, and a
 # second eslint pass would race this one's --fix write.
 # Tests: scripts/hooks.test.d/60-format-on-edit.sh.
 set -u
 unset CDPATH
 command -v jq >/dev/null || exit 0
+
+# A tool runs in the background and is waited on: bash defers a trap until a
+# foreground child exits, and the TERM has to stop the tool, not wait for it.
+TOOL="" TMP=""
+tree() { # tree <pid>: the pid and its descendants
+  local c
+  printf '%s\n' "$1"
+  for c in $(pgrep -P "$1" 2>/dev/null); do tree "$c"; done
+}
+run() { # run <command...>: the command as the current tool; its exit code
+  "$@" &
+  TOOL=$!
+  wait "$TOOL"
+  local rc=$?
+  TOOL=""
+  return "$rc"
+}
+# shellcheck disable=SC2046 # one pid per word
+trap '[ -z "$TOOL" ] || kill -TERM $(tree "$TOOL") 2>/dev/null; exit 143' TERM INT HUP
+trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
 
 INPUT=$(cat)
 f=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_response.filePath // empty' 2>/dev/null)
@@ -36,7 +58,7 @@ rel="${f#"$PROJECT"/}"
 
 case "$f" in
   *.ts|*.tsx|*.mts|*.cts|*.js|*.jsx|*.mjs|*.cjs|*.json|*.md|*.mdx|*.yaml|*.yml|*.css|*.scss|*.html)
-    pnpm exec prettier --write --log-level warn "$f" >/dev/null 2>&1 || true
+    run pnpm exec prettier --write --log-level warn "$f" >/dev/null 2>&1 || true
     ;;
 esac
 
@@ -52,24 +74,40 @@ MAX_LISTED=20
 MAX_MESSAGE=160
 file_in_pkg="${rel#"$pkg"/}"
 RERUN="pnpm -C $(printf '%q' "$pkg") exec eslint $(printf '%q' "$file_in_pkg")"
+SKIPPED="so the JSDoc check did not run. Run: $RERUN"
 # The report goes to a file: pnpm may print its own lines on stdout first.
-REPORT_FILE=$(mktemp) || exit 0
-trap 'rm -f "$REPORT_FILE"' EXIT
-ESLINT_OUT=$(cd "$pkg" && pnpm exec eslint --fix --no-warn-ignored --format json --output-file "$REPORT_FILE" "$file_in_pkg" 2>&1)
+lint() { cd "$pkg" && exec pnpm exec eslint --fix --no-warn-ignored --format json --output-file "$TMP/report.json" "$file_in_pkg"; }
+# One line, capped; no regex, so a jq built without one still reads it.
+JQ_LINE='def line: split("\n") | map(rtrimstr("\r") | select(length > 0)) | join(" ")
+  | if length > $max then .[0:$max] + "…" else . end;'
 
-UNRUN=""
-if ! jq -e 'type == "array"' "$REPORT_FILE" >/dev/null 2>&1; then
-  # eslint's crash banner comes before its `Error: ...` line; pnpm prints its
-  # own failure (ERR_PNPM_...) on stdout.
-  why=$({ printf '%s\n' "$ESLINT_OUT" | grep -m1 -E '^[[:space:]]*([A-Za-z]*Error:|ERR_PNPM)' ||
-    printf '%s\n' "$ESLINT_OUT" | grep -m1 .; } | sed 's/^[[:space:]]*//' | cut -c1-200)
-  UNRUN="$rel: eslint could not run in $pkg${why:+ ($why)}, so the JSDoc check did not run. Run: $RERUN"
+UNRUN="" ALL=""
+TMP=$(mktemp -d 2>/dev/null) || TMP=""
+case "$TMP" in
+  "") UNRUN="$rel: no temp directory for eslint's report (mktemp -d failed), $SKIPPED" ;;
+  /*) ;;
+  *) TMP="$PWD/$TMP" ;; # a relative TMPDIR, and eslint runs from the package
+esac
+if [ -n "$TMP" ]; then
+  run lint >"$TMP/out" 2>&1
+  if ! jq -e 'type == "array"' "$TMP/report.json" >/dev/null 2>&1; then
+    # eslint's crash banner comes before its `Error: ...` line; pnpm prints its
+    # own failure (ERR_PNPM_..., bracketed since pnpm 11) on stdout.
+    why=$({ grep -m1 -E '^[[:space:]]*\[?([A-Za-z]*Error:|ERR_PNPM)' "$TMP/out" ||
+      grep -m1 . "$TMP/out"; } | sed 's/^[[:space:]]*//' | cut -c1-200)
+    UNRUN="$rel: eslint could not run in $pkg${why:+ ($why)}, $SKIPPED"
+  elif ! ALL=$(jq -r --argjson max "$MAX_MESSAGE" "$JQ_LINE"'
+    .[0].messages[]?
+    | select(.severity == 2 and ((.ruleId // "") | startswith("jsdoc/")))
+    | "  \(.line):\(.column) \(.message | line) (\(.ruleId))"' "$TMP/report.json" 2>/dev/null); then
+    ALL=""
+    UNRUN="$rel: jq could not read eslint's report, $SKIPPED"
+  else
+    fatal=$(jq -r --argjson max "$MAX_MESSAGE" "$JQ_LINE"'
+      first(.[0].messages[]? | select(.fatal == true)) | "\(.line):\(.column) \(.message | line)"' "$TMP/report.json" 2>/dev/null)
+    [ -z "$fatal" ] || UNRUN="$rel: eslint could not parse the file ($fatal), $SKIPPED"
+  fi
 fi
-ALL=$(jq -r --argjson max "$MAX_MESSAGE" '
-  .[0].messages[]?
-  | select(.severity == 2 and ((.ruleId // "") | startswith("jsdoc/")))
-  | (.message | gsub("[\\r\\n]+"; " ") | if length > $max then .[0:$max] + "…" else . end) as $m
-  | "  \(.line):\(.column) \($m) (\(.ruleId))"' "$REPORT_FILE" 2>/dev/null)
 JSDOC=$(printf '%s\n' "$ALL" | head -n "$MAX_LISTED")
 TOTAL=$(printf '%s\n' "$ALL" | grep -c .)
 [ "$TOTAL" -le "$MAX_LISTED" ] || JSDOC="$JSDOC"$'\n'"  … and $((TOTAL - MAX_LISTED)) more ($RERUN)"

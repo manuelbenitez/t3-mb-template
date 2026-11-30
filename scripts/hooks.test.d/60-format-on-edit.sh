@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # format-on-edit.sh: prettier and eslint --fix on the edited file, the jsdoc/*
 # errors left after the fix fed back as a block, and the nudge on added `//`
-# comments. The fake pnpm prints FAKE_ESLINT_JSON for an eslint call.
+# comments, plus the note when eslint could not run. For an eslint call the fake
+# pnpm prints FAKE_PNPM_STDOUT, writes FAKE_ESLINT_JSON to the --output-file and
+# FAKE_ESLINT_STDERR to stderr.
 # Sourced by scripts/hooks.test.sh.
 # shellcheck shell=bash disable=SC2034,SC2154
 
@@ -43,7 +45,21 @@ FAKE_ESLINT_JSON=$(jq -nc '[{messages:[{ruleId:"jsdoc/valid-types",severity:2,me
 export FAKE_ESLINT_JSON
 fmt "$SRC" '' 'export const y = 2;' 'a long message carrying file text → cut to one line of 160 characters'
 said "2:1 Syntax error in type: xxx"; said "x… (jsdoc/valid-types)"; unsaid "$(printf 'x%.0s' $(seq 139))"
+FAKE_ESLINT_JSON=$(jq -nc '[{messages:[{ruleId:"jsdoc/valid-types",severity:2,message:"Bad type\r\n\nAdd it now",line:2,column:1}]}]')
+export FAKE_ESLINT_JSON
+fmt "$SRC" '' 'export const y = 2;' 'a message over several lines → joined on one'
+said "2:1 Bad type Add it now (jsdoc/valid-types)"
 export FAKE_ESLINT_JSON="$JSDOC_ERR"
+mkdir -p "$T/tmpd"
+TMPDIR="$T/tmpd" fmt "$SRC" '' 'export const y = 2;' 'the report lives in a temp directory → the block'
+said "3:8 Missing JSDoc comment"
+[ -z "$(ls -A "$T/tmpd")" ] && ok "  …and the temp directory is removed" || bad "  …left behind: $(ls -A "$T/tmpd")"
+mkdir -p "$PROJECT/reltmp"
+TMPDIR=reltmp fmt "$SRC" '' 'export const y = 2;' 'a relative TMPDIR, while eslint runs from the package → still the block'
+said "3:8 Missing JSDoc comment"
+[ ! -e "$PROJECT/apps/api/reltmp" ] && [ -z "$(ls -A "$PROJECT/reltmp")" ] &&
+  ok "  …and nothing left in the project" || bad "  …left behind: $(ls -A "$PROJECT/reltmp" "$PROJECT/apps/api/reltmp" 2>&1 | tr '\n' ' ')"
+rm -rf "$PROJECT/reltmp"
 export FAKE_FAIL="eslint"
 fmt "$SRC" '' 'export const y = 2;' 'eslint exits 1 on an error, as the real one does → still the block'
 said '"decision": "block"'
@@ -74,12 +90,28 @@ export FAKE_PNPM_STDOUT=' ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "eslint" n
 fmt "$SRC" '' 'export const y = 2;' 'no report and a pnpm failure on stdout → the note names it'
 said '(ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command \"eslint\" not found)'
 unset FAKE_PNPM_STDOUT
+export FAKE_PNPM_STDOUT=$'Already up to date\nDone in 120ms\n[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command "eslint" not found'
+fmt "$SRC" '' 'export const y = 2;' "no report and pnpm 11's bracketed failure after its own lines → the note names it"
+said '([ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command \"eslint\" not found)'
+unset FAKE_PNPM_STDOUT
 export FAKE_ESLINT_STDERR='some other failure'
 fmt "$SRC" '' 'export const y = 2;' 'no report and no Error line → the first line'
 said "eslint could not run in apps/api (some other failure)"
 unset FAKE_ESLINT_STDERR
 fmt "$SRC" '' $'// what\nexport const y = 2;' 'no report and an added comment → one note carrying both'
 said "the JSDoc check did not run"; said "this edit adds 1"; unsaid '"decision"'
+export FAKE_ESLINT_JSON='[{"messages":[{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Expression expected.","line":1,"column":16}]}]'
+fmt "$SRC" '' 'export const x = ;' 'a file eslint cannot parse → a note naming the parse error'
+said "eslint could not parse the file (1:16 Parsing error: Expression expected.), so the JSDoc check did not run"; unsaid '"decision"'
+export FAKE_ESLINT_JSON='[{"messages":[{"ruleId":"jsdoc/require-jsdoc","severity":2,"message":5,"line":1,"column":1}]}]'
+fmt "$SRC" '' 'export const y = 2;' 'a report jq cannot read → a note, not silence'
+said "jq could not read eslint's report, so the JSDoc check did not run"; unsaid '"decision"'
+export FAKE_ESLINT_JSON="$JSDOC_ERR"
+: >"$FAKE_PNPM_LOG"
+TMPDIR="$T/no-such-dir" fmt "$SRC" '' 'export const y = 2;' 'no temp directory → a note, and eslint is not run'
+said "no temp directory for eslint's report (mktemp -d failed), so the JSDoc check did not run"; unsaid '"decision"'
+! pnpm_ran "eslint" && ok "  …eslint did not run" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+unset FAKE_ESLINT_JSON
 
 echo "== F3. added // comments get the nudge"
 export FAKE_ESLINT_JSON="$CLEAN"
@@ -98,6 +130,26 @@ said "this edit adds 1"
 export FAKE_ESLINT_JSON="$JSDOC_ERR"
 fmt "$SRC" '' $'// what\nexport const z = 3;' 'a jsdoc error and an added comment → one block carrying both'
 said '"decision": "block"'; said "jsdoc/require-jsdoc"; said "this edit adds 1"
+
+echo "== F3b. the hook's timeout stops eslint, not only the hook"
+export FAKE_ESLINT_JSON="$JSDOC_ERR" FAKE_ESLINT_HANG="$T/hang.pids"
+rm -rf "$T/hang.pids" "$T/hang.pids.late" "$T/tmpd"; mkdir -p "$T/tmpd"
+jq -n --arg f "$SRC" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$f,old_string:"",new_string:"export const y = 2;"}}' >"$T/hang.json"
+TMPDIR="$T/tmpd" CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOKS/format-on-edit.sh" <"$T/hang.json" >"$T/hang.out" 2>&1 &
+hook=$!
+for _ in $(seq 100); do [ -s "$T/hang.pids" ] && break; sleep 0.05; done
+kill -TERM "$hook"; wait "$hook"; RC=$?
+read -r fake child <"$T/hang.pids" || { fake="" child=""; }
+[ "$RC" = 143 ] && [ -n "$fake" ] && ok "format-on-edit(143): a TERM while eslint runs → the hook exits" ||
+  bad "format-on-edit: a TERM while eslint runs got rc $RC, eslint pids '${fake:-}' '${child:-}'"
+for _ in $(seq 40); do
+  alive=""; for p in $fake $child; do [ "$(ps -o stat= -p "$p" 2>/dev/null | cut -c1)" = Z ] || ! kill -0 "$p" 2>/dev/null || alive="$alive $p"; done
+  [ -z "$alive" ] && break; sleep 0.05
+done
+[ -z "$alive" ] && ok "  …eslint and its child are stopped" || { bad "  …still running:$alive"; kill $alive 2>/dev/null; }
+[ ! -e "$T/hang.pids.late" ] && ok "  …and nothing ran on after the hook" || bad "  …the eslint call ran to its end after the hook exited"
+[ -z "$(ls -A "$T/tmpd")" ] && ok "  …and its temp directory is removed" || bad "  …left behind: $(ls -A "$T/tmpd")"
+unset FAKE_ESLINT_JSON FAKE_ESLINT_HANG
 
 echo "== F4. paths it leaves alone"
 reset
