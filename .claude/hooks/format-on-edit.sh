@@ -24,10 +24,13 @@ command -v jq >/dev/null || exit 0
 # A tool runs in the background and is waited on: bash defers a trap until a
 # foreground child exits, and the TERM has to stop the tool, not wait for it.
 TOOL="" TMP=""
+children() { # children <pid>; ps where there is no pgrep (a minimal container)
+  pgrep -P "$1" 2>/dev/null || ps -A -o pid= -o ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }'
+}
 tree() { # tree <pid>: the pid and its descendants
   local c
   printf '%s\n' "$1"
-  for c in $(pgrep -P "$1" 2>/dev/null); do tree "$c"; done
+  for c in $(children "$1"); do tree "$c"; done
 }
 run() { # run <command...>: the command as the current tool; its exit code
   "$@" &
@@ -94,7 +97,7 @@ if [ -n "$TMP" ]; then
     # eslint's crash banner comes before its `Error: ...` line; pnpm prints its
     # own failure (ERR_PNPM_..., bracketed since pnpm 11) on stdout.
     why=$({ grep -m1 -E '^[[:space:]]*\[?([A-Za-z]*Error:|ERR_PNPM)' "$TMP/out" ||
-      grep -m1 . "$TMP/out"; } | sed 's/^[[:space:]]*//' | cut -c1-200)
+      grep -m1 . "$TMP/out"; } | sed 's/^[[:space:]]*//' | cut -c1-"$MAX_MESSAGE")
     UNRUN="$rel: eslint could not run in $pkg${why:+ ($why)}, $SKIPPED"
   elif ! ALL=$(jq -r --argjson max "$MAX_MESSAGE" "$JQ_LINE"'
     .[0].messages[]?

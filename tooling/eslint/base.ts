@@ -99,7 +99,7 @@ export default tseslint.config(
           ],
         },
       ],
-      // A pragma block is exempt from a summary only above the imports;
+      // A pragma block is exempt from a summary only apart from a declaration;
       // directly on a declaration it would stand in for the JSDoc. This rule
       // matches nothing for a selector with a combinator, so one plain entry
       // per node; the export forms are the ones the inner node does not see.
@@ -111,6 +111,7 @@ export default tseslint.config(
             'ExportDefaultDeclaration[declaration.type="ArrowFunctionExpression"]',
             "VariableDeclaration",
             "FunctionDeclaration",
+            "TSDeclareFunction",
             "ClassDeclaration",
             "TSInterfaceDeclaration",
             "TSTypeAliasDeclaration",
@@ -122,7 +123,7 @@ export default tseslint.config(
             context,
             comment: "JsdocBlock:has(JsdocTag[tag=/^jsx/])",
             message:
-              "A JSX pragma is not JSDoc: put it above the imports and document this declaration in its own block.",
+              "A JSX pragma is not JSDoc: put it above the imports or a blank line before this declaration, and document the declaration in its own block.",
           })),
         },
       ],

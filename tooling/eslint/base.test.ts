@@ -164,6 +164,55 @@ describe("jsdoc rules", () => {
     );
   });
 
+  it("reject a JSX pragma docblock on every other declaration form", async () => {
+    const { jsdoc } = await lint(
+      "src/pragma.tsx",
+      [
+        "/** The store. */",
+        "export abstract class Store {",
+        "  /** @jsx h */",
+        "  run() {}",
+        "  /** @jsx h */",
+        "  handler = () => 1;",
+        "  /** @jsx h */",
+        "  abstract go(): void;",
+        "}",
+        "/** @jsx h */",
+        "export type Id = string;",
+        "/** @jsx h */",
+        "enum Mode { A }",
+        "/** @jsx h */",
+        "const local = 1;",
+        "/** @jsx h */",
+        "export function reset(): void;",
+        "export function reset(): void {}",
+        "/** @jsx h */",
+        "export default () => local;",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(
+      jsdoc
+        .filter((m) => m.ruleId === "jsdoc/no-restricted-syntax")
+        .map((m) => m.line),
+      [3, 5, 7, 10, 12, 14, 16, 19],
+    );
+  });
+
+  it("accept a JSX pragma docblock a blank line above a declaration", async () => {
+    const { jsdoc } = await lint(
+      "src/pragma.tsx",
+      [
+        "/** @jsxImportSource preact */",
+        "",
+        "/** The card. */",
+        "export const card = 1;",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(jsdoc, []);
+  });
+
   it("accept a complete block", async () => {
     const { jsdoc } = await lint(
       "src/login.ts",
@@ -216,6 +265,27 @@ describe("jsdoc rules", () => {
     assert.match(output, /\[count=1\]/);
     assert.match(output, / \* \* parse the token\n \* \* check the role/);
     assert.match(output, /@abstract/);
+  });
+
+  it("rewrite a {type}, the hyphen and the blank line on --fix, keeping the text", async () => {
+    const { output } = await lint(
+      "src/echo.ts",
+      [
+        "/**",
+        " * Echoes a value.",
+        " * @param {string} value The value.",
+        " * @returns {string} The same value.",
+        " */",
+        "export function echo(value: string): string {",
+        "  return value;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    assert.match(
+      output,
+      / \* Echoes a value\.\n \*\n \* @param value - The value\.\n \* @returns The same value\.\n/,
+    );
   });
 
   it("never insert placeholder tags on --fix", async () => {
