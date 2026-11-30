@@ -54,7 +54,8 @@ pkg=$(printf '%s' "$rel" | grep -oE '^(apps|packages|tooling)/[^/]+')
 
 MAX_LISTED=20
 MAX_MESSAGE=160
-file_in_pkg="${rel#"$pkg"/}"
+# ./ keeps a file named like an option (--fix-type=x.ts) from being read as one.
+file_in_pkg="./${rel#"$pkg"/}"
 RERUN="pnpm -C $(printf '%q' "$pkg") exec eslint $(printf '%q' "$file_in_pkg")"
 SKIPPED="so the JSDoc check did not run. Run: $RERUN"
 # One line, capped; no regex, so a jq built without one still reads it.
@@ -70,11 +71,13 @@ case "$REPORT_DIR" in
 esac
 if [ -n "$REPORT_DIR" ]; then
   # The report goes to a file: pnpm may print its own lines on stdout first.
-  (cd "$pkg" && pnpm exec eslint --fix --no-warn-ignored --format json --output-file "$REPORT_DIR/report.json" "$file_in_pkg") >"$REPORT_DIR/out" 2>&1
+  # A private umask: an eslint that outlives a timed-out hook recreates the
+  # report, which holds the file's source.
+  (umask 077 && cd "$pkg" && pnpm exec eslint --fix --no-warn-ignored --format json --output-file "$REPORT_DIR/report.json" "$file_in_pkg") >"$REPORT_DIR/out" 2>&1
   if ! jq -e 'type == "array"' "$REPORT_DIR/report.json" >/dev/null 2>&1; then
     # eslint's crash banner comes before its `Error: ...` line; pnpm prints its
     # own failure (ERR_PNPM_..., bracketed since pnpm 11) on stdout.
-    why=$({ grep -m1 -E '^[[:space:]]*\[?([A-Za-z]*Error:|ERR_PNPM)' "$REPORT_DIR/out" ||
+    why=$({ grep -m1 -E '^[[:space:]]*\[?([A-Za-z]*Error( \[[A-Z0-9_]+\])?:|ERR_PNPM)' "$REPORT_DIR/out" ||
       grep -m1 . "$REPORT_DIR/out"; } | sed 's/^[[:space:]]*//' | cut -c1-"$MAX_MESSAGE")
     UNRUN="$rel: eslint could not run in $pkg${why:+ ($why)}, $SKIPPED"
   elif ! ALL=$(jq -r --argjson max "$MAX_MESSAGE" "$JQ_LINE"'

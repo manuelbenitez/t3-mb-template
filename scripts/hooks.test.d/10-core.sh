@@ -34,7 +34,7 @@ gate typecheck-lint 0 repo 'git commit -m x' 'typecheck and lint pass → allowe
 reset; stage repo apps/api/src/y.mts 'export const y = 1;'
 : >"$FAKE_PNPM_LOG"
 FAKE_FAIL=eslint gate typecheck-lint 2 repo 'git commit -m x' 'eslint fails on a staged .mts → blocked'
-pnpm_ran "exec${TAB}eslint${TAB}.*y\.mts" && ok "  …eslint ran on it" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+pnpm_ran "exec${TAB}eslint${TAB}--no-warn-ignored${TAB}\./src/y\.mts$" && ok "  …eslint ran on it, as ./src/y.mts" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
 FAKE_FAIL=vitest gate tests 2 repo 'git commit -m x' 'the related tests fail for a staged .mts → blocked'
 
 echo "== 2b. the converse: the session root is dirty, the worktree is clean → nothing to gate"

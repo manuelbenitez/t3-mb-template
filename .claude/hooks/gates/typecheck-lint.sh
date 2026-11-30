@@ -42,7 +42,7 @@ LINT_OUT=""
 LINT_RC=0
 for pkg in $(echo "$STAGED_TS" | grep -oE '^(apps|packages|tooling)/[^/]+' | sort -u); do
   ls "$pkg"/eslint.config.* >/dev/null 2>&1 || continue
-  files=$(echo "$STAGED_TS" | grep -E "^$pkg/" | sed "s#^$pkg/##")
+  files=$(echo "$STAGED_TS" | grep -E "^$pkg/" | sed "s#^$pkg/#./#")
   out=$(cd "$pkg" && echo "$files" | tr '\n' '\0' | xargs -0 pnpm exec eslint --no-warn-ignored 2>&1)
   if [ $? -ne 0 ]; then
     LINT_RC=1
