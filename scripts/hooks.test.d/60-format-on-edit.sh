@@ -68,14 +68,19 @@ export FAKE_PNPM_STDOUT="Already up to date"
 fmt "$SRC" '' 'export const y = 2;' "pnpm's own lines on stdout do not hide the report → still the block"
 said '"decision": "block"'; said "3:8 Missing JSDoc comment"
 unset FAKE_PNPM_STDOUT
-seed "$T/repo" apps/api/src/x.mts 'export const m = 1;'
-fmt "$T/repo/apps/api/src/x.mts" '' 'export const m = 1;' 'an .mts file is linted too → the block'
-said '"decision": "block"'; pnpm_ran "${TAB}src/x.mts$" && ok "  …eslint ran on it" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
-rm -f "$T/repo/apps/api/src/x.mts"
+for ext in mts cts; do
+  seed "$T/repo" "apps/api/src/x.$ext" 'export const m = 1;'; : >"$FAKE_PNPM_LOG"
+  fmt "$T/repo/apps/api/src/x.$ext" '' 'export const m = 1;' "a .$ext file is formatted and linted too → the block"
+  said '"decision": "block"'
+  pnpm_ran "prettier.*x\.$ext$" && pnpm_ran "${TAB}src/x\.$ext$" && ok "  …prettier and eslint ran on it" || bad "  …pnpm calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+  rm -f "$T/repo/apps/api/src/x.$ext"
+done
 
 echo "== F2. what is not a jsdoc error stays silent"
 export FAKE_ESLINT_JSON="$NOT_JSDOC"
 fmt "$SRC" '' 'export const y = 2;' 'a jsdoc warning and a non-jsdoc error → silent'; silent
+export FAKE_ESLINT_JSON='[]'
+fmt "$SRC" '' 'export const y = 2;' 'a file the config ignores (eslint reports []) → silent, not a note'; silent
 
 echo "== F2b. an eslint that cannot run is reported, never a block"
 export FAKE_ESLINT_JSON="not json"

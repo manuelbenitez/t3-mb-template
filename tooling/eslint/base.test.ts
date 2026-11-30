@@ -125,6 +125,55 @@ describe("jsdoc rules", () => {
     ]);
   });
 
+  it("require a second block on an export-default overload implementation", async () => {
+    const { jsdoc } = await lint(
+      "src/overload.ts",
+      [
+        "/**",
+        " * Parses a value.",
+        " *",
+        " * @param value - The value.",
+        " */",
+        "export default function parse(value: string): void;",
+        "export default function parse(value: unknown) {",
+        "  void value;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(
+      jsdoc
+        .filter((m) => m.ruleId === "jsdoc/require-jsdoc")
+        .map((m) => m.line),
+      [7],
+    );
+  });
+
+  it("require JSDoc on the methods of a class inside a function", async () => {
+    const { jsdoc } = await lint(
+      "src/factory.ts",
+      [
+        "/**",
+        " * Makes the class.",
+        " *",
+        " * @returns The class.",
+        " */",
+        "export function make() {",
+        "  return class {",
+        "    run() {}",
+        "  };",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(
+      jsdoc
+        .filter((m) => m.ruleId === "jsdoc/require-jsdoc")
+        .map((m) => m.line),
+      [8],
+    );
+  });
+
   it("accept a JSX pragma docblock", async () => {
     const { jsdoc } = await lint(
       "src/styled.tsx",

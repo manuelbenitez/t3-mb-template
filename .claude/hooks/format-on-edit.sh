@@ -12,8 +12,9 @@
 #     a file eslint could not parse, or a report jq could not read:
 #     additionalContext saying the JSDoc check did not run.
 # Silent otherwise. Never blocks on its own failure: the commit gate's eslint
-# is the backstop. On a TERM (the hook's timeout) it stops prettier or eslint
-# and their children before it exits, so no --fix lands after it has gone.
+# is the backstop. On a TERM or INT (the runner ending a timed-out hook) it
+# stops prettier or eslint and their children before it exits, so no --fix
+# lands after it has gone; a SIGKILL cannot be caught.
 # One script, not two hooks: matching PostToolUse hooks run in parallel, and a
 # second eslint pass would race this one's --fix write.
 # Tests: scripts/hooks.test.d/60-format-on-edit.sh.
@@ -23,7 +24,8 @@ command -v jq >/dev/null || exit 0
 
 # A tool runs in the background and is waited on: bash defers a trap until a
 # foreground child exits, and the TERM has to stop the tool, not wait for it.
-TOOL="" TMP=""
+# The trap asks the job table, so a TERM right after the fork still finds it.
+TMP=""
 children() { # children <pid>; ps where there is no pgrep (a minimal container)
   pgrep -P "$1" 2>/dev/null || ps -A -o pid= -o ppid= 2>/dev/null | awk -v p="$1" '$2 == p { print $1 }'
 }
@@ -32,16 +34,16 @@ tree() { # tree <pid>: the pid and its descendants
   printf '%s\n' "$1"
   for c in $(children "$1"); do tree "$c"; done
 }
-run() { # run <command...>: the command as the current tool; its exit code
+run() { # run <command...>: in the background, waited on; its exit code
   "$@" &
-  TOOL=$!
-  wait "$TOOL"
-  local rc=$?
-  TOOL=""
-  return "$rc"
+  wait "$!"
 }
-# shellcheck disable=SC2046 # one pid per word
-trap '[ -z "$TOOL" ] || kill -TERM $(tree "$TOOL") 2>/dev/null; exit 143' TERM INT HUP
+stop_tools() { # every running tool and its children
+  local j
+  # shellcheck disable=SC2046 # one pid per word
+  for j in $(jobs -p); do kill -TERM $(tree "$j") 2>/dev/null; done
+}
+trap 'stop_tools; exit 143' TERM INT HUP
 trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
 
 INPUT=$(cat)
