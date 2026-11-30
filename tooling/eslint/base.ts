@@ -121,9 +121,10 @@ export default tseslint.config(
             "PropertyDefinition",
           ].map((context) => ({
             context,
-            comment: "JsdocBlock:has(JsdocTag[tag=/^jsx/])",
+            comment:
+              "JsdocBlock:has(JsdocTag[tag=/^(jsx|vitest-environment|jest-environment)/])",
             message:
-              'A JSX pragma is not JSDoc: put it first in the file, before any code or "use client", with a blank line after it, and document this declaration in its own block.',
+              'A pragma (@jsx..., @vitest-environment, @jest-environment) is not JSDoc: put it first in the file, before any code or "use client", with a blank line after it, and document this declaration in its own block.',
           })),
         },
       ],
@@ -159,15 +160,17 @@ export default tseslint.config(
   },
   {
     files: [
-      "**/*.spec.{ts,tsx}",
-      "**/*.e2e-spec.ts",
-      "**/*.test.{ts,tsx}",
+      "**/*.spec.{ts,tsx,mts,cts}",
+      "**/*.e2e-spec.{ts,tsx,mts,cts}",
+      "**/*.test.{ts,tsx,mts,cts}",
       "**/*.stories.tsx",
       "*.config.{mts,cts}",
       "**/testing/**",
     ],
+    // No JSDoc is required here, so a pragma has nothing to stand in for.
     rules: {
       "jsdoc/require-jsdoc": "off",
+      "jsdoc/no-restricted-syntax": "off",
     },
   },
 );

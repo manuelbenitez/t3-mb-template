@@ -262,6 +262,42 @@ describe("jsdoc rules", () => {
     assert.deepEqual(jsdoc, []);
   });
 
+  it("reject a test-environment docblock as a declaration's JSDoc", async () => {
+    const { jsdoc } = await lint(
+      "src/env.ts",
+      [
+        "/** @vitest-environment node */",
+        "export const foo = 1;",
+        "",
+        "/** @jest-environment jsdom */",
+        "export type Id = string;",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(
+      jsdoc.map((m) => [m.line, m.ruleId]),
+      [1, 4].map((line) => [line, "jsdoc/no-restricted-syntax"]),
+    );
+  });
+
+  it("accept a pragma on a declaration in a test file, which needs no JSDoc", async () => {
+    const { jsdoc } = await lint(
+      "src/a.test.mts",
+      "/** @vitest-environment jsdom */\nconst helper = 1;\n",
+    );
+    assert.deepEqual(jsdoc, []);
+  });
+
+  for (const file of ["src/a.mts", "src/a.cts"]) {
+    it(`require JSDoc in ${file}`, async () => {
+      const { jsdoc } = await lint(file, "export const a = 1;\n");
+      assert.deepEqual(
+        jsdoc.map((m) => [m.line, m.ruleId]),
+        [[1, "jsdoc/require-jsdoc"]],
+      );
+    });
+  }
+
   it("accept a complete block", async () => {
     const { jsdoc } = await lint(
       "src/login.ts",
@@ -395,9 +431,12 @@ describe("jsdoc rules", () => {
   for (const file of [
     "src/a.spec.ts",
     "src/a.spec.tsx",
+    "src/a.spec.cts",
     "src/a.e2e-spec.ts",
+    "src/a.e2e-spec.mts",
     "src/a.test.ts",
     "src/a.test.tsx",
+    "src/a.test.mts",
     "src/a.stories.tsx",
     "vite.config.mts",
     "src/testing/a.ts",
