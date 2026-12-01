@@ -9,12 +9,7 @@ export default defineConfig({
   // tsconfig has jsx: "preserve" for Next; vitest needs a real transform.
   esbuild: { jsx: "automatic" },
   test: {
-    include: [
-      "src/**/*.test.ts",
-      "src/**/*.test.tsx",
-      "src/**/*.spec.ts",
-      "src/**/*.spec.tsx",
-    ],
+    include: ["src/**/*.{test,spec}.{ts,tsx,mts,cts}"],
     exclude: ["node_modules", ".next"],
     // Node by default; a component test opts in with a
     // `// @vitest-environment jsdom` docblock.

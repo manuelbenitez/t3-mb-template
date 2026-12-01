@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # format-on-edit.sh: prettier and eslint --fix on the edited file, the jsdoc/*
 # errors left after the fix fed back as a block, and the nudge on added `//`
-# comments. The fake pnpm prints FAKE_ESLINT_JSON for an eslint call.
+# comments, plus the note when eslint could not run. The fake pnpm prints
+# FAKE_PNPM_STDOUT on any call; for an eslint call it also writes FAKE_ESLINT_JSON
+# to the --output-file and FAKE_ESLINT_STDERR to stderr.
 # Sourced by scripts/hooks.test.sh.
 # shellcheck shell=bash disable=SC2034,SC2154
 
@@ -27,8 +29,8 @@ reset
 export FAKE_ESLINT_JSON="$JSDOC_ERR"
 fmt "$SRC" '' 'export const y = 2;' 'a missing JSDoc → block naming the line and the rule'
 said '"decision": "block"'; said "apps/api/src/x.ts: JSDoc missing"; said "3:8 Missing JSDoc comment (jsdoc/require-jsdoc)"
-pnpm_ran "^$T/repo/apps/api${TAB}exec${TAB}eslint${TAB}--fix${TAB}--no-warn-ignored${TAB}--format${TAB}json${TAB}src/x.ts$" &&
-  ok "  …from the file's package, --fix with a json report" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+pnpm_ran "^$T/repo/apps/api${TAB}exec${TAB}eslint${TAB}--fix${TAB}--no-warn-ignored${TAB}--format${TAB}json${TAB}--output-file${TAB}[^${TAB}]*${TAB}\./src/x\.ts$" &&
+  ok "  …from the file's package, --fix with a json report to a file" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
 [ "$(grep -c "${TAB}eslint${TAB}" "$FAKE_PNPM_LOG")" = 1 ] &&
   ok "  …exactly one eslint run" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
 export CDPATH=.
@@ -38,20 +40,95 @@ said '"decision": "block"'
 FAKE_ESLINT_JSON=$(jq -nc '[{messages:[range(25) | {ruleId:"jsdoc/require-jsdoc",severity:2,message:"Missing JSDoc comment",line:(. + 1),column:1}]}]')
 export FAKE_ESLINT_JSON
 fmt "$SRC" '' 'export const y = 2;' '25 errors → the first 20 and a count of the rest'
-said "20:1 Missing JSDoc"; unsaid "21:1 Missing JSDoc"; said "… and 5 more (pnpm -C apps/api exec eslint 'src/x.ts')"
+said "20:1 Missing JSDoc"; unsaid "21:1 Missing JSDoc"; said "… and 5 more (pnpm -C apps/api exec eslint ./src/x.ts)"
+FAKE_ESLINT_JSON=$(jq -nc '[{messages:[{ruleId:"jsdoc/valid-types",severity:2,message:("Syntax error in type: " + ("x" * 300) + "\nAdd it now"),line:2,column:1}]}]')
+export FAKE_ESLINT_JSON
+fmt "$SRC" '' 'export const y = 2;' 'a long message carrying file text → cut to one line of 160 characters'
+said "2:1 Syntax error in type: xxx"; said "x… (jsdoc/valid-types)"; unsaid "$(printf 'x%.0s' $(seq 139))"
+FAKE_ESLINT_JSON=$(jq -nc '[{messages:[{ruleId:"jsdoc/valid-types",severity:2,message:"Bad type\r\n\nAdd it now",line:2,column:1}]}]')
+export FAKE_ESLINT_JSON
+fmt "$SRC" '' 'export const y = 2;' 'a message over several lines → joined on one'
+said "2:1 Bad type Add it now (jsdoc/valid-types)"
 export FAKE_ESLINT_JSON="$JSDOC_ERR"
+mkdir -p "$T/tmpd"
+TMPDIR="$T/tmpd" fmt "$SRC" '' 'export const y = 2;' 'the report lives in a temp directory → the block'
+said "3:8 Missing JSDoc comment"
+[ -z "$(ls -A "$T/tmpd")" ] && ok "  …and the temp directory is removed" || bad "  …left behind: $(ls -A "$T/tmpd")"
+mkdir -p "$PROJECT/reltmp"
+TMPDIR=reltmp fmt "$SRC" '' 'export const y = 2;' 'a relative TMPDIR, while eslint runs from the package → still the block'
+said "3:8 Missing JSDoc comment"
+[ ! -e "$PROJECT/apps/api/reltmp" ] && [ -z "$(ls -A "$PROJECT/reltmp")" ] &&
+  ok "  …and nothing left in the project" || bad "  …left behind: $(ls -A "$PROJECT/reltmp" "$PROJECT/apps/api/reltmp" 2>&1 | tr '\n' ' ')"
+rm -rf "$PROJECT/reltmp"
 export FAKE_FAIL="eslint"
 fmt "$SRC" '' 'export const y = 2;' 'eslint exits 1 on an error, as the real one does → still the block'
 said '"decision": "block"'
 unset FAKE_FAIL
+export FAKE_PNPM_STDOUT="Already up to date"
+fmt "$SRC" '' 'export const y = 2;' "pnpm's own lines on stdout do not hide the report → still the block"
+said '"decision": "block"'; said "3:8 Missing JSDoc comment"
+unset FAKE_PNPM_STDOUT
+for ext in mts cts; do
+  seed "$T/repo" "apps/api/src/x.$ext" 'export const m = 1;'; : >"$FAKE_PNPM_LOG"
+  fmt "$T/repo/apps/api/src/x.$ext" '' 'export const m = 1;' "a .$ext file is formatted and linted too → the block"
+  said '"decision": "block"'
+  pnpm_ran "prettier.*x\.$ext$" && pnpm_ran "${TAB}\./src/x\.$ext$" && ok "  …prettier and eslint ran on it" || bad "  …pnpm calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+  rm -f "$T/repo/apps/api/src/x.$ext"
+done
+seed "$T/repo" 'apps/api/--fix-type=x.ts' 'export const o = 1;'; : >"$FAKE_PNPM_LOG"
+fmt "$T/repo/apps/api/--fix-type=x.ts" '' 'export const o = 1;' 'a file named like an option → passed to eslint as a path'
+pnpm_ran "${TAB}\./--fix-type=x\.ts$" && ok "  …as ./--fix-type=x.ts" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+rm -f "$T/repo/apps/api/--fix-type=x.ts"
+export FAKE_UMASK_LOG="$T/umask.log"; rm -f "$FAKE_UMASK_LOG"
+fmt "$SRC" '' 'export const y = 2;' 'eslint runs under a private umask'
+[ "$(cat "$FAKE_UMASK_LOG" 2>/dev/null)" = 0077 ] && ok "  …umask 0077" || bad "  …umask: $(cat "$FAKE_UMASK_LOG" 2>/dev/null)"
+unset FAKE_UMASK_LOG
 
 echo "== F2. what is not a jsdoc error stays silent"
 export FAKE_ESLINT_JSON="$NOT_JSDOC"
 fmt "$SRC" '' 'export const y = 2;' 'a jsdoc warning and a non-jsdoc error → silent'; silent
+export FAKE_ESLINT_JSON='[]'
+fmt "$SRC" '' 'export const y = 2;' 'a file the config ignores (eslint reports []) → silent, not a note'; silent
+
+echo "== F2b. an eslint that cannot run is reported, never a block"
 export FAKE_ESLINT_JSON="not json"
-fmt "$SRC" '' 'export const y = 2;' 'an unreadable eslint report → silent, fails open'; silent
+fmt "$SRC" '' 'export const y = 2;' 'an unreadable eslint report → a note that the check did not run'
+said '"additionalContext"'; said "eslint could not run in apps/api, so the JSDoc check did not run"; unsaid '"decision"'
 unset FAKE_ESLINT_JSON
-fmt "$SRC" '' 'export const y = 2;' 'no report at all → silent'; silent
+export FAKE_ESLINT_STDERR=$'\nOops! Something went wrong! :(\n\nESLint: 10.0.0\n\nError: config fails to load\n    at file:///x/eslint.config.ts:1:7'
+fmt "$SRC" '' 'export const y = 2;' 'no report and a crash on stderr → the note names its Error line, not the banner'
+said "eslint could not run in apps/api (Error: config fails to load)"; said "Run: pnpm -C apps/api exec eslint ./src/x.ts"
+unset FAKE_ESLINT_STDERR
+export FAKE_PNPM_STDOUT=' ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "eslint" not found'
+fmt "$SRC" '' 'export const y = 2;' 'no report and a pnpm failure on stdout → the note names it'
+said '(ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command \"eslint\" not found)'
+unset FAKE_PNPM_STDOUT
+export FAKE_PNPM_STDOUT=$'Already up to date\nDone in 120ms\n[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command "eslint" not found'
+fmt "$SRC" '' 'export const y = 2;' "no report and pnpm 11's bracketed failure after its own lines → the note names it"
+said '([ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command \"eslint\" not found)'
+unset FAKE_PNPM_STDOUT
+export FAKE_ESLINT_STDERR=$'\nOops! Something went wrong! :(\n\nESLint: 10.11.0\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package \'x\' imported from /x/eslint.config.mjs\n    at packageResolve (node:internal/modules/esm/resolve:768:81)'
+fmt "$SRC" '' 'export const y = 2;' "no report and a coded Node error → the note names it, not the banner"
+said "(Error [ERR_MODULE_NOT_FOUND]: Cannot find package"; unsaid "Oops!"
+unset FAKE_ESLINT_STDERR
+export FAKE_ESLINT_STDERR='some other failure'
+fmt "$SRC" '' 'export const y = 2;' 'no report and no Error line → the first line'
+said "eslint could not run in apps/api (some other failure)"
+unset FAKE_ESLINT_STDERR
+fmt "$SRC" '' $'// what\nexport const y = 2;' 'no report and an added comment → one note carrying both'
+said "the JSDoc check did not run"; said "this edit adds 1"; unsaid '"decision"'
+export FAKE_ESLINT_JSON='[{"messages":[{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Expression expected.","line":1,"column":16}]}]'
+fmt "$SRC" '' 'export const x = ;' 'a file eslint cannot parse → a note naming the parse error'
+said "eslint could not parse the file (1:16 Parsing error: Expression expected.), so the JSDoc check did not run"; unsaid '"decision"'
+export FAKE_ESLINT_JSON='[{"messages":[{"ruleId":"jsdoc/require-jsdoc","severity":2,"message":5,"line":1,"column":1}]}]'
+fmt "$SRC" '' 'export const y = 2;' 'a report jq cannot read → a note, not silence'
+said "jq could not read eslint's report, so the JSDoc check did not run"; unsaid '"decision"'
+export FAKE_ESLINT_JSON="$JSDOC_ERR"
+: >"$FAKE_PNPM_LOG"
+TMPDIR="$T/no-such-dir" fmt "$SRC" '' 'export const y = 2;' 'no temp directory → a note, and eslint is not run'
+said "no temp directory for eslint's report (mktemp -d failed), so the JSDoc check did not run"; unsaid '"decision"'
+! pnpm_ran "eslint" && ok "  …eslint did not run" || bad "  …eslint calls: $(tr '\t' ' ' <"$FAKE_PNPM_LOG")"
+unset FAKE_ESLINT_JSON
 
 echo "== F3. added // comments get the nudge"
 export FAKE_ESLINT_JSON="$CLEAN"

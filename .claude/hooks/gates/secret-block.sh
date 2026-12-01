@@ -45,7 +45,7 @@ h=$(printf '%s\n' "$rows" | grep -iE "$TEXT$CRED" | grep -viE "$CRED_SKIP" || tr
 [ -n "$h" ] && hits+="credential literal:"$'\n'"$h"$'\n'
 h=$(printf '%s\n' "$rows" | grep -E "${TEXT}BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY" || true)
 [ -n "$h" ] && hits+="private key:"$'\n'"$h"$'\n'
-h=$(printf '%s\n' "$rows" | grep -E $'^[^\t]*\\.(ts|tsx|js|jsx)\t' |
+h=$(printf '%s\n' "$rows" | grep -E $'^[^\t]*\\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)\t' |
   grep -E "${TEXT}eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}" || true)
 [ -n "$h" ] && hits+="JWT literal in source:"$'\n'"$h"$'\n'
 [ -z "$hits" ] && exit 0

@@ -47,10 +47,20 @@ mkdir -p "$T/bin" "$T/$(dirname "$REPO")" "$T/elsewhere" "$T/fakegates" "$T/gate
 cat >"$T/bin/pnpm" <<'SH'
 #!/usr/bin/env bash
 # Fake pnpm: records the directory it ran in and its argv (tab-separated),
-# prints FAKE_ESLINT_JSON on an eslint call (its --format json report), and
+# writes FAKE_ESLINT_JSON on an eslint call (its --format json report) to the
+# --output-file it names, or stdout, prints FAKE_ESLINT_STDERR on stderr and
+# FAKE_PNPM_STDOUT on stdout for any call (pnpm's own lines), and
 # fails when any argument is listed in FAKE_FAIL (e.g. FAKE_FAIL="typecheck vitest").
+# FAKE_UMASK_LOG=<file>: an eslint call writes its umask there.
 { printf '%s' "$PWD"; printf '\t%s' "$@"; printf '\n'; } >>"${FAKE_PNPM_LOG:-/dev/null}"
-case " $* " in *" eslint "*) [ -z "${FAKE_ESLINT_JSON:-}" ] || printf '%s\n' "$FAKE_ESLINT_JSON" ;; esac
+[ -z "${FAKE_PNPM_STDOUT:-}" ] || printf '%s\n' "$FAKE_PNPM_STDOUT"
+case " $* " in *" eslint "*)
+  [ -z "${FAKE_UMASK_LOG:-}" ] || umask >"$FAKE_UMASK_LOG"
+  out=/dev/stdout prev=""
+  for a in "$@"; do [ "$prev" = --output-file ] && out=$a; prev=$a; done
+  [ -z "${FAKE_ESLINT_JSON:-}" ] || printf '%s\n' "$FAKE_ESLINT_JSON" >"$out"
+  [ -z "${FAKE_ESLINT_STDERR:-}" ] || printf '%s\n' "$FAKE_ESLINT_STDERR" >&2 ;;
+esac
 for a in "$@"; do
   case " ${FAKE_FAIL:-} " in *" $a "*) echo "fake pnpm: $a failed" >&2; exit 1 ;; esac
 done

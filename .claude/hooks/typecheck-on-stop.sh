@@ -12,7 +12,7 @@ is_project_repo "$TOP" || exit 0
 cd "$TOP" || exit 0
 
 # Any TS/TSX files dirty (staged or unstaged) vs HEAD?
-CHANGED=$(git diff --name-only HEAD 2>/dev/null | grep -E '\.(ts|tsx)$' || true)
+CHANGED=$(git diff --name-only HEAD 2>/dev/null | grep -E '\.(ts|tsx|mts|cts)$' || true)
 [ -z "$CHANGED" ] && exit 0
 
 # The affected workspaces (project.workspaces), so unaffected packages are skipped.
