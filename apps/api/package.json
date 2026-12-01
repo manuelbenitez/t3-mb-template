@@ -8,7 +8,7 @@
     "clean": "git clean -xdf .turbo dist node_modules",
     "dev": "nest start --watch --builder swc",
     "format": "prettier --check . --ignore-path ../../.gitignore",
-    "lint": "eslint \"src/**/*.ts\"",
+    "lint": "eslint \"src/**/*.{ts,mts,cts}\"",
     "start": "nest start",
     "start:prod": "node dist/main",
     "test": "vitest run",

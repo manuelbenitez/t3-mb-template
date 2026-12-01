@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # format-on-edit.sh: prettier and eslint --fix on the edited file, the jsdoc/*
 # errors left after the fix fed back as a block, and the nudge on added `//`
-# comments, plus the note when eslint could not run. For an eslint call the fake
-# pnpm prints FAKE_PNPM_STDOUT, writes FAKE_ESLINT_JSON to the --output-file and
-# FAKE_ESLINT_STDERR to stderr.
+# comments, plus the note when eslint could not run. The fake pnpm prints
+# FAKE_PNPM_STDOUT on any call; for an eslint call it also writes FAKE_ESLINT_JSON
+# to the --output-file and FAKE_ESLINT_STDERR to stderr.
 # Sourced by scripts/hooks.test.sh.
 # shellcheck shell=bash disable=SC2034,SC2154
 

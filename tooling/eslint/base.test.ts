@@ -125,6 +125,41 @@ describe("jsdoc rules", () => {
     ]);
   });
 
+  it("accept an overload block above the widest signature, not above a narrower one", async () => {
+    const block = [
+      "/**",
+      " * Pads a value.",
+      " *",
+      " * @param text - The value.",
+      " * @param width - The width.",
+      " * @returns The padded text.",
+      " */",
+    ];
+    const tail = [
+      "export function pad(text: string, width = 8) {",
+      "  return text.padStart(width);",
+      "}",
+      "",
+    ];
+    const widest = [
+      "export function pad(text: string, width: number): string;",
+      "export function pad(text: string): string;",
+    ];
+    const first = await lint(
+      "src/overload.ts",
+      [...block, ...widest, ...tail].join("\n"),
+    );
+    assert.deepEqual(first.jsdoc, []);
+    const narrower = await lint(
+      "src/overload.ts",
+      [...block, ...widest.toReversed(), ...tail].join("\n"),
+    );
+    assert.deepEqual(
+      narrower.jsdoc.map((m) => m.ruleId),
+      ["jsdoc/check-param-names"],
+    );
+  });
+
   it("require a second block on an export-default overload implementation", async () => {
     const { jsdoc } = await lint(
       "src/overload.ts",
@@ -272,20 +307,65 @@ describe("jsdoc rules", () => {
         "/** @jest-environment jsdom */",
         "export type Id = string;",
         "",
+        "/** @vitest-environment node */",
+        "export function twice(n: number) {",
+        "  return n * 2;",
+        "}",
+        "",
       ].join("\n"),
     );
     assert.deepEqual(
       jsdoc.map((m) => [m.line, m.ruleId]),
-      [1, 4].map((line) => [line, "jsdoc/no-restricted-syntax"]),
+      [1, 4, 7].map((line) => [line, "jsdoc/no-restricted-syntax"]),
     );
   });
 
   it("accept a pragma on a declaration in a test file, which needs no JSDoc", async () => {
     const { jsdoc } = await lint(
       "src/a.test.mts",
-      "/** @vitest-environment jsdom */\nconst helper = 1;\n",
+      [
+        "/** @vitest-environment jsdom */",
+        "const helper = 1;",
+        "",
+        "/** @jest-environment node */",
+        "function make(n: number) {",
+        '  if (n < 0) throw new Error("negative");',
+        "  return n;",
+        "}",
+        "",
+      ].join("\n"),
     );
     assert.deepEqual(jsdoc, []);
+  });
+
+  it("reject @inheritdoc on a declaration that inherits nothing", async () => {
+    const { jsdoc } = await lint(
+      "src/inherit.ts",
+      [
+        "/** @inheritdoc */",
+        "export function run(n: number) {",
+        "  return n;",
+        "}",
+        "",
+        "/** @inheritdoc */",
+        "export const limit = 1;",
+        "",
+        "/**",
+        " * A base task.",
+        " */",
+        "export class Task {",
+        "  /** @inheritdoc */",
+        "  toString() {",
+        '    return "task";',
+        "  }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    assert.deepEqual(
+      jsdoc.map((m) => [m.line, m.ruleId]),
+      [1, 6].map((line) => [line, "jsdoc/no-restricted-syntax"]),
+    );
   });
 
   for (const file of ["src/a.mts", "src/a.cts"]) {
@@ -420,12 +500,23 @@ describe("jsdoc rules", () => {
     assert.match(output, /@param \{number\} a/);
   });
 
-  it("accept a test-environment docblock", async () => {
+  for (const tag of ["vitest-environment", "jest-environment"]) {
+    it(`accept a @${tag} docblock`, async () => {
+      const { jsdoc } = await lint(
+        "src/widget.ts",
+        `/** @${tag} jsdom */\nimport "./setup";\n`,
+      );
+      assert.deepEqual(jsdoc, []);
+    });
+  }
+
+  it("treat a tag that only starts like a pragma as an unknown tag", async () => {
     const { jsdoc } = await lint(
       "src/widget.ts",
-      '/** @vitest-environment jsdom */\nimport "./setup";\n',
+      "/** @jest-environment-options */\nexport const a = 1;\n",
     );
-    assert.deepEqual(jsdoc, []);
+    assert.ok(jsdoc.some((m) => m.ruleId === "jsdoc/check-tag-names"));
+    assert.ok(!jsdoc.some((m) => m.ruleId === "jsdoc/no-restricted-syntax"));
   });
 
   for (const file of [
