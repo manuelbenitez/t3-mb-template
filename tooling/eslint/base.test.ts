@@ -160,6 +160,33 @@ describe("jsdoc rules", () => {
     );
   });
 
+  it("require a block on a class-method overload set, but not its tags", async () => {
+    const overloads = [
+      "  parse(input: string): number;",
+      "  parse(input: number): number;",
+      "  parse(value: string | number): number {",
+      '    if (value === "") throw new Error("empty");',
+      "    return Number(value);",
+      "  }",
+      "}",
+      "",
+    ];
+    const head = ["/**", " * Parses values.", " */", "export class Parser {"];
+    const bare = await lint(
+      "src/parser.ts",
+      [...head, ...overloads].join("\n"),
+    );
+    assert.deepEqual(
+      bare.jsdoc.map((m) => [m.line, m.ruleId]),
+      [5, 6, 7].map((line) => [line, "jsdoc/require-jsdoc"]),
+    );
+    const summaryOnly = await lint(
+      "src/parser.ts",
+      [...head, "  /** Parses one value. */", ...overloads].join("\n"),
+    );
+    assert.deepEqual(summaryOnly.jsdoc, []);
+  });
+
   it("require a second block on an export-default overload implementation", async () => {
     const { jsdoc } = await lint(
       "src/overload.ts",

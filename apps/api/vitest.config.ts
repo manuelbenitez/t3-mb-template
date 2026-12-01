@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [swc.vite({ module: { type: "es6" } })],
   test: {
     globals: true,
-    include: ["src/**/*.spec.ts"],
+    include: ["src/**/*.spec.{ts,mts,cts}"],
     root: "./",
     // Each e2e spec boots its own mongodb-memory-server.
     maxWorkers: 2,
