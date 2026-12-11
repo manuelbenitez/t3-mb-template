@@ -17,10 +17,12 @@
     "format:fix": "turbo run format --continue -- --write --cache --cache-location .cache/.prettiercache",
     "lint": "turbo run lint --continue -- --cache --cache-location .cache/.eslintcache",
     "lint:fix": "turbo run lint --continue -- --fix --cache --cache-location .cache/.eslintcache",
-    "lint:ws": "pnpm dlx sherif@latest",
+    "lint:ws": "pnpm dlx sherif@latest && pnpm check:ui-inventory",
+    "check:ui-inventory": "node scripts/check-ui-inventory.mjs",
     "postinstall": "pnpm lint:ws",
+    "prepare": "lefthook install",
     "test": "turbo run test --continue",
-    "test:gates": "bash scripts/hooks.test.sh && bash scripts/ai-review.test.sh && node scripts/review-map.test.mjs && node scripts/review-map.mjs check",
+    "test:gates": "bash scripts/hooks.test.sh && node scripts/review-map.test.mjs && node scripts/review-map.mjs check",
     "typecheck": "turbo run typecheck",
     "ui-add": "turbo run ui-add"
   },
@@ -28,6 +30,7 @@
     "@acme/prettier-config": "workspace:*",
     "@turbo/gen": "^2.11.6",
     "dotenv-cli": "^11.0.0",
+    "lefthook": "catalog:",
     "prettier": "catalog:",
     "turbo": "^2.11.6",
     "typescript": "catalog:"

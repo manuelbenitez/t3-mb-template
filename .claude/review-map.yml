@@ -1,10 +1,10 @@
-# .claude/review-map.yml: the single source of truth for the agentic gates.
+# .claude/review-map.yml: which docs page and review skill go with which path.
 # Read ONLY through scripts/review-map.mjs (match / lists / config / render / check).
 #
-# project:  what the hooks need to know about this repository (setup.sh fills repo
-#           and state_dir). Every gate reads it through `review-map.mjs config`.
-# skills:   review skills the map can require before a PR (ai-review.sh verify) or
-#           only suggest (trigger_only). gstack's /review is always required.
+# project:  what the hooks and scripts need to know about this repository; they
+#           read it through `review-map.mjs config`.
+# skills:   review skills to run when a path changes; suggestions, none required
+#           (trigger_only: run only when its `when` applies).
 # rules:    path globs -> skills and the internal-docs pages that describe them.
 #
 # Shape (the parser accepts nothing else): scalars and flow lists at the top level;
@@ -20,17 +20,11 @@
 version: 1
 
 project:
-  # owner/name on GitHub. The gates act on this checkout (and its worktrees) and
-  # on any clone whose origin is this repo; other repos are left alone.
-  repo: "manuelbenitez/t3-mb-template"
-  # Markers live under <git common dir>/<state_dir>, shared by every worktree.
-  state_dir: "app-hooks"
-  # Block commits whose message carries an AI attribution line.
-  attribution_guard: true
   internal_docs_root: "internal-docs"
   # User-facing docs (e.g. apps/docs/en). Empty: no user-docs rule, no freshness check.
   user_docs_root: ""
-  # A staged change to the left needs a staged change under the right, same commit.
+  # A change to the left needs a change under the right in the same PR
+  # (bash scripts/obligations.sh names the page).
   docs_pairs:
     {
       "apps/api/src/**": "internal-docs/",
@@ -48,7 +42,7 @@ project:
     ]
   # What an end user sees; needs a user_docs_root change or a `User-Docs: none — <reason>` trailer.
   user_visible: []
-  # Workspace directory -> pnpm package name (typecheck on stop, related tests on commit).
+  # Workspace directory -> pnpm package name (scripts/test-changed.sh).
   workspaces:
     {
       "apps/api": "@acme/api",
@@ -57,17 +51,7 @@ project:
       "packages/validators": "@acme/validators",
       "packages/api-client": "@acme/api-client",
     }
-  # Commit tier, on a staged manifest: fast, offline, never builds.
-  deps_check:
-    [
-      "pnpm install --frozen-lockfile --lockfile-only --offline",
-      "pnpm typecheck",
-    ]
-  # By hand before a PR that changes a manifest (scripts/deps-smoke.sh): build and boot.
-  deps_smoke:
-    ["pnpm --filter @acme/api build", "pnpm --filter @acme/api boot:check"]
-  # What the lifecycle suite can see: its marker is keyed to these trees.
-  lifecycle_inputs: ["apps/api", "packages", "pnpm-lock.yaml"]
+  # The suite scripts/lifecycle-suite.sh runs (CI runs it inside `pnpm test`).
   lifecycle_suite: "pnpm --filter @acme/api test:e2e"
   # Never scanned for secrets (shell patterns, repo-relative or absolute).
   secret_exempt:
@@ -86,7 +70,7 @@ project:
   # Files holding <!-- review-map:... --> blocks that `render` and `check` keep current.
   rendered_files: ["CLAUDE.md", "apps/api/CLAUDE.md"]
 
-# A delta made only of these never needs a new review (the carry-over rule of ai-review.sh verify)...
+# Docs: `match` marks a path docs-only when it matches these (for a CI job that skips code checks on a docs-only change)...
 docs_only: ["internal-docs/**/*.md", "**/*.md"]
 # ...unless it also touches code, the gates that judge it, or a manifest.
 never_docs_only:

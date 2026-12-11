@@ -1,6 +1,6 @@
 # t3-mb-template
 
-A production-ready full-stack monorepo template with an agentic workflow built in: Claude Code hooks that gate every commit, push and PR. Clone it, run one script, start writing business logic.
+A production-ready full-stack monorepo template with an agentic workflow built in: git hooks on every commit and push, one CI check that gates every PR, and edit-time hooks for Claude Code. Clone it, run one script, start writing business logic.
 
 **Stack:** Next.js 16 · React 19 · NestJS 12 · MongoDB/Mongoose 9 · shadcn/ui · Tailwind 4 · zod 4 · Vitest · pnpm · Turborepo
 
@@ -17,16 +17,16 @@ pnpm dev
 
 `setup.sh` is interactive. It asks 6 questions and handles everything:
 
-| Prompt            | What it does                                                         |
-| ----------------- | -------------------------------------------------------------------- |
-| Org name          | Replaces `@acme` across the entire codebase                          |
-| Project name      | Sets the root `package.json` name                                    |
-| GitHub repository | Points the Claude Code gates at your repo (`.claude/review-map.yml`) |
-| MongoDB URI       | Written to `.env`                                                    |
-| JWT secret        | Auto-generates with `openssl rand -base64 32` if you skip            |
-| Frontend URL      | Sets the CORS origin on the API                                      |
+| Prompt            | What it does                                                    |
+| ----------------- | --------------------------------------------------------------- |
+| Org name          | Replaces `@acme` across the entire codebase                     |
+| Project name      | Sets the root `package.json` name                               |
+| GitHub repository | Filled into the repository settings commands printed at the end |
+| MongoDB URI       | Written to `.env`                                               |
+| JWT secret        | Auto-generates with `openssl rand -base64 32` if you skip       |
+| Frontend URL      | Sets the CORS origin on the API                                 |
 
-After setup: `pnpm dev` starts both apps in parallel. For the agentic workflow, install [gstack](https://github.com/garrytan/gstack) (see below).
+After setup: `pnpm dev` starts both apps in parallel. `pnpm install` installed the git hooks (see the agentic workflow below).
 
 ---
 
@@ -77,21 +77,19 @@ GET  /api/auth/session    Authorization: Bearer ...   →  { user }
 
 ## Agentic workflow (Claude Code)
 
-The repo ships the hooks, docs and review map that make Claude Code sessions safe to run on it. They bind every Claude Code session in the repo; a commit made outside one skips them.
+The repo ships git hooks, a CI rollup and a review map that make agent sessions safe to run on it. CI and the ruleset on `main` gate a change; the agent merges its own PR once `ci-ok` is green.
 
-| When                 | What runs                                                                                                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `git commit`         | Blocks AI attribution lines, added secrets, code without its `internal-docs/` page, a stale lockfile, type or lint errors in the staged files, and failing related tests |
-| `git push`           | Never to `main`; force pushes need `--force-with-lease`; a branch with an open PR needs `/review` evidence for the pushed commit                                         |
-| `gh pr create`       | Needs the `/review` mark for HEAD, plus the e2e suite's marker when auth changed and the deps smoke when a manifest changed                                              |
-| Editing a file       | prettier + eslint fix, missing JSDoc handed back to Claude, a nudge on added `//` comments, a secret scan, a nudge naming the docs page and skills for that path         |
-| Session start / stop | What the branch still owes (`bash scripts/obligations.sh`); a typecheck of the touched workspaces                                                                        |
+| When           | What runs                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `git commit`   | lefthook: prettier and eslint on the staged files, a block on an added secret, a block on AI attribution lines                       |
+| `git push`     | lefthook: never to `main`                                                                                                            |
+| A pull request | CI: lint, format, typecheck, every test suite (the API e2e included), the hook tests and gitleaks, rolled into the one `ci-ok` check |
+| Merging        | The `main` ruleset (`.github/rulesets/main.json`): a PR, `ci-ok`, squash only                                                        |
+| Editing a file | Claude Code hooks: prettier + eslint fix, missing JSDoc handed back to the agent, a note on added `//` comments, a secret scan       |
 
-Setup: install gstack (`git clone https://github.com/garrytan/gstack.git ~/.claude/skills/gstack && cd ~/.claude/skills/gstack && ./setup`) and `jq`, then add the `ai-review` commit status as a required check on `main`.
+`pnpm install` installs the git hooks. `bash scripts/obligations.sh` prints the `internal-docs/` pages a branch owes, and the PR template's "Before merging" list carries the rest. gstack's `/review` is there when you want a review; nothing requires it.
 
-The review loop: commit → `/review` → `git push` → `bash scripts/ai-review.sh mark` → `gh pr create`.
-
-Everything project-specific (repo, workspaces, which paths need which docs, the commands) is the `project:` block of `.claude/review-map.yml`. The full reference, with every gate's trigger, remedy and bypass, is [`internal-docs/runbooks/local-gates.md`](internal-docs/runbooks/local-gates.md). `CLAUDE.md` files at the root and in each app tell sessions the rules.
+Everything project-specific (workspaces, which paths need which docs, the lifecycle suite, the secret exemptions) is the `project:` block of `.claude/review-map.yml`. The full reference, with every check's trigger, cost and way past, is [`internal-docs/runbooks/local-gates.md`](internal-docs/runbooks/local-gates.md). `CLAUDE.md` files at the root and in each app tell sessions the rules.
 
 ---
 
@@ -119,8 +117,8 @@ t3-mb-template/
 │   └── api-client/              Type-safe fetch client (no React dependencies)
 ├── tooling/                     Shared ESLint, Prettier, TypeScript, Tailwind configs
 ├── internal-docs/               Engineering docs (architecture, frontend, runbooks)
-├── .claude/                     Hooks, settings and the review map (the agentic gates)
-├── scripts/                     Gate scripts and their tests
+├── .claude/                     Edit-time hooks, settings and the review map
+├── scripts/                     The git-hook scripts, the by-hand suites and their tests
 ├── CLAUDE.md                    Rules for Claude Code sessions (also per app)
 ├── .env.example                 Documented environment template
 └── setup.sh                     First-run setup script
@@ -167,7 +165,7 @@ export function createPostsClient(client: ApiClient) {
 
 **4. Frontend** — add page + react-query hook in `apps/nextjs/src/`
 
-**5. Docs and map** — add a page under `internal-docs/`, and a rule in `.claude/review-map.yml` pointing `apps/api/src/posts/**` at it. The docs gate and the edit nudge pick it up.
+**5. Docs and map** — add a page under `internal-docs/`, and a rule in `.claude/review-map.yml` pointing `apps/api/src/posts/**` at it. `bash scripts/obligations.sh` then names the page for a branch that touches the module.
 
 ---
 
@@ -196,18 +194,18 @@ NODE_ENV=development
 
 ## Scripts
 
-| Command           | Description                                                           |
-| ----------------- | --------------------------------------------------------------------- |
-| `pnpm dev`        | Start Next.js + API in parallel                                       |
-| `pnpm dev:next`   | Next.js only (port 3000)                                              |
-| `pnpm dev:api`    | API only (port 3001)                                                  |
-| `pnpm build`      | Build all packages                                                    |
-| `pnpm typecheck`  | Type-check all workspaces                                             |
-| `pnpm test`       | Run every workspace's tests (Vitest)                                  |
-| `pnpm test:gates` | The hook harness, the review-evidence suite and the review-map checks |
-| `pnpm lint`       | Lint all workspaces                                                   |
-| `pnpm format`     | Format with Prettier                                                  |
-| `pnpm ui-add`     | Add a shadcn/ui component                                             |
+| Command           | Description                              |
+| ----------------- | ---------------------------------------- |
+| `pnpm dev`        | Start Next.js + API in parallel          |
+| `pnpm dev:next`   | Next.js only (port 3000)                 |
+| `pnpm dev:api`    | API only (port 3001)                     |
+| `pnpm build`      | Build all packages                       |
+| `pnpm typecheck`  | Type-check all workspaces                |
+| `pnpm test`       | Run every workspace's tests (Vitest)     |
+| `pnpm test:gates` | The hook tests and the review-map checks |
+| `pnpm lint`       | Lint all workspaces                      |
+| `pnpm format`     | Format with Prettier                     |
+| `pnpm ui-add`     | Add a shadcn/ui component                |
 
 ---
 
@@ -233,12 +231,13 @@ Each project is independent — changes in one don't affect the others.
 
 Repo settings are not copied from a template, so set these on every new repo. `setup.sh` prints the commands with your repo filled in.
 
-| Setting                              | Why                                                                                                     | How                                                                                                                                  |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Auto-delete head branches            | Merged branches disappear, and a stacked PR is retargeted to `main` when the branch under it is deleted | `gh api -X PATCH repos/OWNER/REPO -F delete_branch_on_merge=true`                                                                    |
-| Dependabot alerts + security updates | `.github/dependabot.yml` covers version updates; security fixes are a separate switch                   | `gh api -X PUT repos/OWNER/REPO/vulnerability-alerts && gh api -X PUT repos/OWNER/REPO/automated-security-fixes`                     |
-| Secret scanning + push protection    | A leaked key is caught on GitHub too, not only by the local commit gate                                 | Settings → Code security (on by default for public repos)                                                                            |
-| `ai-review` required check on `main` | The merge-time half of the review gate: `bash scripts/ai-review.sh mark` posts it                       | Settings → Branches → add a rule for `main` → require the `ai-review` status check (private repos need a paid plan for branch rules) |
+| Setting                              | Why                                                                                                     | How                                                                                                                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auto-delete head branches            | Merged branches disappear, and a stacked PR is retargeted to `main` when the branch under it is deleted | `gh api -X PATCH repos/OWNER/REPO -F delete_branch_on_merge=true`                                                                                                                         |
+| Dependabot alerts + security updates | `.github/dependabot.yml` covers version updates; security fixes are a separate switch                   | `gh api -X PUT repos/OWNER/REPO/vulnerability-alerts && gh api -X PUT repos/OWNER/REPO/automated-security-fixes`                                                                          |
+| Secret scanning + push protection    | A leaked key is caught on GitHub too, not only by the commit hook                                       | Settings → Code security (on by default for public repos)                                                                                                                                 |
+| Squash merges only                   | One commit per PR on `main`, titled by the PR                                                           | `gh api -X PATCH repos/OWNER/REPO -F allow_merge_commit=false -F allow_rebase_merge=false -f squash_merge_commit_title=COMMIT_OR_PR_TITLE -f squash_merge_commit_message=COMMIT_MESSAGES` |
+| The `main` ruleset                   | A PR and the `ci-ok` check for every change, squash only, no force push or deletion                     | After the first `ci-ok` run: `gh api -X POST repos/OWNER/REPO/rulesets --input .github/rulesets/main.json` (private repos need a paid plan for rulesets)                                  |
 
 ---
 
@@ -247,4 +246,4 @@ Repo settings are not copied from a template, so set these on every new repo. `s
 - Node.js 24 LTS (`.nvmrc`; 22.22.3+ or 24.15+ works, the floor `eslint-plugin-jsdoc` sets)
 - pnpm >= 10.19
 - MongoDB (local or Atlas); tests use an in-memory server
-- For the agentic workflow: Claude Code, gstack, `jq`, `gh`
+- For the agentic workflow: Claude Code, `jq`, `gh` (gstack optional, for `/review`)

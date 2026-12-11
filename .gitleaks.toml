@@ -1,0 +1,14 @@
+title = "gitleaks config"
+
+# Start from gitleaks' full default ruleset, then narrow with allowlists below.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example env files hold placeholders by design (real .env files are gitignored). A Swagger example token is the standard JWT header followed by '...', never a signed token."
+paths = [
+  '''\.env(\..+)?\.example$''',
+]
+regexes = [
+  '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.\.\.''',
+]

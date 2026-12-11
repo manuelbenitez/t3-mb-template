@@ -2,7 +2,7 @@
 
 ## 1. Before you code here
 
-Read `internal-docs/README.md`, then the page the map below names for the path you are touching; it is the source of truth for the subsystem and is updated in the same commit as the code (the docs gate blocks a commit that stages API code without an `internal-docs/` change). Every gate is in `internal-docs/runbooks/local-gates.md`.
+Read `internal-docs/README.md`, then the page the map below names for the path you are touching; it is the source of truth for the subsystem and is updated in the same PR as the code (`bash scripts/obligations.sh` names the page; the PR template's checklist carries the rule). Every check is in `internal-docs/runbooks/local-gates.md`.
 
 ## 2. Map: path → internal-docs page
 
@@ -28,4 +28,4 @@ Paths are under `apps/api/src/`; pages under `internal-docs/`. Rendered from `.c
 
 - `pnpm --filter @acme/api test` (every spec) and `pnpm --filter @acme/api test:e2e` (the e2e specs, against in-memory MongoDB).
 - `pnpm --filter @acme/api build && pnpm --filter @acme/api boot:check`: does the compiled app start.
-- `bash scripts/lifecycle-suite.sh` before a PR that touches auth or users (the PR gate asks for its marker).
+- `bash scripts/lifecycle-suite.sh` before a PR that touches auth or users (CI runs the same specs in `pnpm test`).

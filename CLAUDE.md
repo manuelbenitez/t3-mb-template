@@ -11,15 +11,14 @@ A full-stack monorepo: `apps/api` (NestJS 12 + MongoDB), `apps/nextjs` (Next.js 
 ## Hard rules
 
 - pnpm only (`packageManager` in `package.json`; the one lockfile is `pnpm-lock.yaml`). Versions go through the `catalog:` in `pnpm-workspace.yaml`; overrides live there too, never in `package.json`.
-- All work on branches, landed by PR; never push to `main` (the push gate refuses it).
-- No AI attribution lines in commits (`.claude/hooks/gates/coauthor.sh` blocks them; `project.attribution_guard` in the map turns it off).
-- Stage in its own call, then commit alone, then push alone. The gates read the index before the command runs, so a commit that also stages, or a push in the same call as a commit, is refused.
+- All work on branches, landed by a squash-merged PR; never push to `main` (lefthook's pre-push hook refuses it, and the ruleset in `.github/rulesets/main.json` requires a PR and the `ci-ok` check). The agent merges its own PR once `ci-ok` is green; no AI reviewer gates this repo.
+- No AI attribution lines in commits (lefthook's commit-msg hook, `scripts/commit-msg-check.sh`, blocks them).
 - Secrets live in `.env` (never committed) and the deploy platform; never in code or docs. A new variable is validated in `apps/api/src/config/env.validation.ts` and named in `.env.example`.
 - Read config with `ConfigService.getOrThrow`; never a fallback default for a secret.
 
 ## Docs are part of the change
 
-Code under `apps/api/src` updates its `internal-docs/` page in the same commit; code under `apps/nextjs/src` or `packages/ui/src` updates a page under `internal-docs/frontend/`. The docs gate enforces it and names the page from `.claude/review-map.yml`. Index: `internal-docs/README.md`.
+Code under `apps/api/src` updates its `internal-docs/` page in the same PR; code under `apps/nextjs/src` or `packages/ui/src` updates a page under `internal-docs/frontend/`. `bash scripts/obligations.sh` names the page from `.claude/review-map.yml`, and the PR template's "Before merging" list carries the rule; no check enforces it. Index: `internal-docs/README.md`.
 
 ## Code style
 
@@ -29,17 +28,17 @@ Code under `apps/api/src` updates its `internal-docs/` page in the same commit; 
 
 ## What gates a change
 
-The local Claude Code hooks are the gate. One PreToolUse hook on the Bash tool, `.claude/hooks/bash-gate.sh`, classifies a command as a commit, a push or a PR open and runs the stages under `.claude/hooks/gates/`. Every gate, its trigger, remedy and bypass: `internal-docs/runbooks/local-gates.md`.
+CI and the ruleset on `main` gate a change; lefthook catches the fast problems before a commit leaves the machine. Every check, its trigger, remedy and cost: `internal-docs/runbooks/local-gates.md`.
 
-- On a commit: the attribution guard, the secret block, the docs gate, then the deps check on a manifest change, typecheck and eslint on the staged files, and the tests related to the staged files (`bash scripts/test-changed.sh <paths>`). Any failure blocks.
-- On `git push`: never to `main`; a forced update needs `--force-with-lease`; a branch with an open PR needs review evidence for the pushed sha (`bash scripts/ai-review.sh verify`).
-- On `gh pr create`: the lifecycle marker (`bash scripts/lifecycle-suite.sh`) when an auth or users path changed, the deps marker (`bash scripts/deps-smoke.sh`) when a manifest changed, and the review mark (`bash scripts/ai-review.sh mark`, after `/review`).
-- `bash scripts/obligations.sh` prints what a branch still owes; the session-start hook injects it. On edit: secret scan, prettier and eslint fix with the JSDoc check and the `//` comment nudge, reuse nudge, scope nudge. On stop: typecheck of the touched workspaces.
-- Everything project-specific (repo, workspaces, docs pairs, commands) is the `project:` block of `.claude/review-map.yml`.
+- On a commit, lefthook (`lefthook.yml`; `pnpm install` installs it): prettier and eslint (with the JSDoc rules) on the staged files, and a block on a staged secret (`scripts/staged-secrets.sh`). The commit-msg hook blocks AI attribution lines; the pre-push hook refuses `main`. Skip once with `--no-verify`.
+- On a PR, CI (`.github/workflows/ci.yml`), rolled into one `ci-ok` check: lint, format, typecheck, the tests (the API's e2e specs included), the hook tests and the review map (`pnpm test:gates`), and gitleaks.
+- On edit, two Claude Code hooks (`.claude/settings.json`; they need `jq`): a secret scan, and prettier plus eslint `--fix` with the JSDoc and `//` comment feedback.
+- `.github/pull_request_template.md` ends with a "Before merging" list. `gh pr create --body-file` skips the template, so a PR body the agent writes ends with that list.
+- `bash scripts/obligations.sh` prints the docs pages a branch owes. Everything project-specific (workspaces, docs pairs, the lifecycle suite, the secret exemptions) is the `project:` block of `.claude/review-map.yml`.
 
 ## Skills: touch X, run Y
 
-gstack: `/review` before every PR (required; its log is the evidence the push and PR gates read), `/investigate` for debugging, `/careful` around destructive commands. Review skills attached to paths are rendered from `.claude/review-map.yml` (`node scripts/review-map.mjs render CLAUDE.md`); a trigger-only skill is suggested, never required. Edit the map, not the table.
+gstack: `/review` when asked, `/investigate` for debugging, `/careful` around destructive commands. Review skills attached to paths are rendered from `.claude/review-map.yml` (`node scripts/review-map.mjs render CLAUDE.md`); they are suggestions, never required. Edit the map, not the table.
 
 <!-- review-map:skills -->
 
@@ -53,4 +52,4 @@ gstack: `/review` before every PR (required; its log is the evidence the push an
 
 - `internal-docs/README.md`: the engineering docs index.
 - `apps/api/CLAUDE.md`: backend guide and the path-to-page map. `apps/nextjs/CLAUDE.md`: the portal. `packages/ui/CLAUDE.md`: the component library.
-- `.claude/hooks/`: the dispatcher and its stages; `.claude/review-map.yml` the map they read; `scripts/` the by-hand suites and the gate tests (`pnpm test:gates`).
+- `lefthook.yml`: the git hooks; `.claude/hooks/`: the edit-time hooks; `.claude/review-map.yml`: the path → docs → skills map; `scripts/`: the git-hook scripts, the by-hand suites and the hook tests (`pnpm test:gates`).
