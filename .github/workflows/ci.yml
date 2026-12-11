@@ -107,7 +107,56 @@ jobs:
         run: pnpm install
 
       - name: Lint the hooks
-        run: pipx run shellcheck-py==0.11.0.1 -x -S warning .claude/hooks/*.sh .claude/hooks/gates/*.sh scripts/*.sh scripts/hooks.test.d/*.sh
+        run: pipx run shellcheck-py==0.11.0.1 -x -S warning .claude/hooks/*.sh scripts/*.sh scripts/hooks.test.d/*.sh
 
-      - name: Gate tests and the review map
+      - name: Hook tests and the review map
         run: pnpm test:gates
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # gitleaks needs the commit range
+
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: gitleaks
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.event.after }}
+        run: |
+          case "$EVENT" in
+            pull_request) gitleaks git --log-opts="$PR_BASE..$PR_HEAD" --redact --verbose . ;;
+            merge_group) gitleaks git --log-opts="$MQ_BASE..$MQ_HEAD" --redact --verbose . ;;
+            *)
+              if [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+                gitleaks git --redact .
+              else
+                gitleaks git --log-opts="$BEFORE_SHA..$AFTER_SHA" --redact --verbose .
+              fi
+              ;;
+          esac
+
+  # The one check main's ruleset requires: it passes when every job passed.
+  ci-ok:
+    if: always()
+    needs: [lint, format, typecheck, test, gates, secret-scan]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e 'to_entries | all(.value.result == "success")' <<<"$RESULTS" >/dev/null

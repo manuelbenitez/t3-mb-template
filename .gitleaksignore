@@ -1,0 +1,5 @@
+# Test fixtures of the old secret gate (scripts/hooks.test.d/30-cheap.sh, removed): the
+# public jwt.io sample token, an sk_test_ docs example and a bare private-key header.
+d0cd70e3b7c789d603185cf0907e2100dead88fd:scripts/hooks.test.d/30-cheap.sh:stripe-access-token:38
+d0cd70e3b7c789d603185cf0907e2100dead88fd:scripts/hooks.test.d/30-cheap.sh:private-key:45
+d0cd70e3b7c789d603185cf0907e2100dead88fd:scripts/hooks.test.d/30-cheap.sh:jwt:11

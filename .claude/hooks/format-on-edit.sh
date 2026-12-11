@@ -11,8 +11,8 @@
 #   - no readable eslint report (eslint missing, its config failing to load),
 #     a file eslint could not parse, or a report jq could not read:
 #     additionalContext saying the JSDoc check did not run.
-# Silent otherwise. Never blocks on its own failure: the commit gate's eslint
-# is the backstop.
+# Silent otherwise. Never blocks on its own failure: eslint at commit
+# (lefthook) and CI's lint are the backstop.
 # One script, not two hooks: matching PostToolUse hooks run in parallel, and a
 # second eslint pass would race this one's --fix write.
 # Tests: scripts/hooks.test.d/60-format-on-edit.sh.

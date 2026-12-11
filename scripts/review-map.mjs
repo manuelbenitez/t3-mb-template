@@ -2,7 +2,7 @@
 // The only reader of .claude/review-map.yml (the path -> skills -> docs map).
 // Zero dependencies, node >= 20. The map is a constrained YAML subset (the
 // shape is described at the top of the map); anything outside it is a hard
-// parse error, so the gates that shell out here fail closed.
+// parse error, so the scripts that shell out here fail closed.
 //
 //   node scripts/review-map.mjs match <path>...   JSON: rules, skills, pages and flags per path, required_skills
 //   node scripts/review-map.mjs lists             JSON: the top-level lists
@@ -151,22 +151,16 @@ const TOP_KEYS = {
   skills: "skills",
   rules: "rules",
 };
-// The project: block. Everything a hook needs to know about this repository
-// lives here, so a new project edits one file (setup.sh fills repo and
-// state_dir). Kinds: string, bool, list (of strings), map (string -> string).
+// The project: block. Everything the hooks and scripts need to know about this
+// repository lives here, so a new project edits one file. Kinds: string, bool,
+// list (of strings), map (string -> string).
 const PROJECT_KEYS = {
-  repo: "string",
-  state_dir: "string",
-  attribution_guard: "bool",
   internal_docs_root: "string",
   user_docs_root: "string",
   docs_pairs: "map",
   docs_exempt: "list",
   user_visible: "list",
   workspaces: "map",
-  deps_check: "list",
-  deps_smoke: "list",
-  lifecycle_inputs: "list",
   lifecycle_suite: "string",
   secret_exempt: "list",
   rendered_files: "list",
@@ -324,10 +318,6 @@ export function parseMap(text, file = MAP_REL) {
     endOfBlock();
     for (const k of Object.keys(PROJECT_KEYS))
       if (!(k in out)) fail(undefined, `project: is missing ${k}:`);
-    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(out.repo))
-      fail(undefined, `project.repo must be owner/name, got "${out.repo}"`);
-    if (!/^[A-Za-z0-9_.-]+$/.test(out.state_dir))
-      fail(undefined, `project.state_dir must be a plain directory name`);
     return out;
   }
 
@@ -851,9 +841,8 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   // process.exitCode, never process.exit(): exit() kills the process before a
-  // PIPED stdout drains, so a consumer (ai-review.sh | jq) got exactly 64 KB of
-  // a larger `match` result, failed to parse it, and fell back to requiring
-  // only `review` — the gate failed open on every large branch.
+  // PIPED stdout drains, so a consumer (obligations.sh | jq) got exactly 64 KB
+  // of a larger `match` result and failed to parse it on every large branch.
   try {
     process.exitCode = main(
       process.argv.slice(2),

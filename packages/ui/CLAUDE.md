@@ -11,4 +11,4 @@ The shared component library. Inventory and rules: [`internal-docs/frontend/comp
 
 ## When you change it
 
-Update `component-library.md` in the same commit (the docs gate blocks a `packages/ui/src` change without a page under `internal-docs/frontend/`).
+Update `component-library.md` in the same PR (a `packages/ui/src` change owes a page under `internal-docs/frontend/`; `bash scripts/obligations.sh` names it).

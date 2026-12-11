@@ -24,18 +24,12 @@ import {
 } from "./review-map.mjs";
 
 const PROJECT = `project:
-  repo: "acme/app"
-  state_dir: "app-hooks"
-  attribution_guard: true
   internal_docs_root: "internal-docs"
   user_docs_root: "apps/docs/en"
   docs_pairs: { "apps/api/src/**": "internal-docs/", "apps/nextjs/src/**": "internal-docs/frontend/" }
   docs_exempt: ["**/*.spec.ts", "**/*.test.tsx"]
   user_visible: ["apps/nextjs/src/app/**"]
   workspaces: { "apps/api": "@acme/api", "apps/nextjs": "@acme/nextjs" }
-  deps_check: ["pnpm install --frozen-lockfile --lockfile-only --offline", "pnpm typecheck"]
-  deps_smoke: ["pnpm --filter @acme/api build"]
-  lifecycle_inputs: ["apps/api", "pnpm-lock.yaml"]
   lifecycle_suite: "pnpm --filter @acme/api test:e2e"
   secret_exempt: ["*.md", "it's*"]
   rendered_files: ["CLAUDE.md"]
@@ -107,8 +101,7 @@ test("parses the constrained shape", () => {
 
 test("parses the project: block", () => {
   const p = parseMap(BASE, "fixture.yml").project;
-  assert.equal(p.repo, "acme/app");
-  assert.equal(p.attribution_guard, true);
+  assert.equal(p.lifecycle_suite, "pnpm --filter @acme/api test:e2e");
   assert.equal(p.user_docs_root, "apps/docs/en");
   assert.deepEqual(p.docs_pairs, {
     "apps/api/src/**": "internal-docs/",
@@ -141,7 +134,10 @@ test("parses the project: block", () => {
 
 test("hard parse errors", () => {
   parseErr(
-    BASE.replace('repo: "acme/app"', "repo: 'acme/app'"),
+    BASE.replace(
+      'internal_docs_root: "internal-docs"',
+      "internal_docs_root: 'internal-docs'",
+    ),
     /single-quoted/,
   );
   parseErr(
@@ -149,11 +145,17 @@ test("hard parse errors", () => {
     /backslash/,
   );
   parseErr(
-    BASE.replace('repo: "acme/app"', "repo: |\n    acme/app"),
+    BASE.replace(
+      'internal_docs_root: "internal-docs"',
+      "internal_docs_root: |\n    internal-docs",
+    ),
     /block scalar/,
   );
   parseErr(
-    BASE.replace('repo: "acme/app"', "repo: >\n    acme/app"),
+    BASE.replace(
+      'internal_docs_root: "internal-docs"',
+      "internal_docs_root: >\n    internal-docs",
+    ),
     /block scalar/,
   );
   parseErr(
@@ -217,7 +219,13 @@ test("hard parse errors", () => {
     /ending in \//,
   );
   parseErr(BASE.replace("  portal-review:", "   portal-review:"), /unexpected/);
-  parseErr(BASE.replace('repo: "acme/app"', 'repo: "acme/app'), /unterminated/);
+  parseErr(
+    BASE.replace(
+      'internal_docs_root: "internal-docs"',
+      'internal_docs_root: "internal-docs',
+    ),
+    /unterminated/,
+  );
   parseErr(
     BASE.replace("  portal-review: { when:", "  portal-review: { when"),
     /expected key/,
@@ -243,20 +251,14 @@ test("hard parse errors", () => {
 
 test("project: block errors", () => {
   parseErr(
-    BASE.replace('  repo: "acme/app"\n', ""),
-    /project: is missing repo/,
-  );
-  parseErr(BASE.replace('repo: "acme/app"', 'repo: "app"'), /owner\/name/);
-  parseErr(
-    BASE.replace('state_dir: "app-hooks"', 'state_dir: "a/b"'),
-    /plain directory name/,
+    BASE.replace('  internal_docs_root: "internal-docs"\n', ""),
+    /project: is missing internal_docs_root/,
   );
   parseErr(
-    BASE.replace("attribution_guard: true", 'attribution_guard: "yes"'),
-    /true or false/,
-  );
-  parseErr(
-    BASE.replace('  repo: "acme/app"', '  repo: "acme/app"\n  extra: "x"'),
+    BASE.replace(
+      '  internal_docs_root: "internal-docs"',
+      '  internal_docs_root: "internal-docs"\n  extra: "x"',
+    ),
     /unknown project key extra/,
   );
   parseErr(
@@ -391,8 +393,7 @@ test("match: union per path, verdicts, docs area, required_skills excludes trigg
 
 test("config: the project block as shell assignments", () => {
   const out = shellConfig(parseMap(BASE, "fixture.yml"));
-  assert.ok(out.includes("HOOK_CFG_REPO='acme/app'\n"));
-  assert.ok(out.includes("HOOK_CFG_ATTRIBUTION_GUARD='yes'\n"));
+  assert.ok(out.includes("HOOK_CFG_INTERNAL_DOCS_ROOT='internal-docs'\n"));
   assert.ok(
     out.includes(
       "HOOK_CFG_WORKSPACES='apps/api\t@acme/api\napps/nextjs\t@acme/nextjs'\n",
@@ -400,7 +401,7 @@ test("config: the project block as shell assignments", () => {
   );
   assert.ok(
     out.includes(
-      "HOOK_CFG_DEPS_CHECK='pnpm install --frozen-lockfile --lockfile-only --offline\npnpm typecheck'\n",
+      "HOOK_CFG_LIFECYCLE_SUITE='pnpm --filter @acme/api test:e2e'\n",
     ),
   );
   // a single quote survives the shell round trip
@@ -630,7 +631,7 @@ test("cli: lists, config and match print, a bad subcommand exits 1", () => {
   assert.equal(JSON.parse(lists.stdout).version, 1);
   const config = run("config");
   assert.equal(config.status, 0, config.stderr);
-  assert.match(config.stdout, /^HOOK_CFG_REPO='[^']+\/[^']+'$/m);
+  assert.match(config.stdout, /^HOOK_CFG_INTERNAL_DOCS_ROOT='[^']+'$/m);
   const match = run("match", "apps/api/src/auth/auth.service.ts");
   assert.equal(match.status, 0, match.stderr);
   assert.ok(
@@ -644,8 +645,8 @@ test("cli: lists, config and match print, a bad subcommand exits 1", () => {
 
 // Regression: `match` over a large branch produces well over 64 KB of JSON.
 // With process.exit() the process died before a PIPED stdout drained, the
-// consumer (ai-review.sh | jq) got a truncated document and required only
-// `review`. The whole document must arrive through a pipe.
+// consumer (obligations.sh | jq) got a truncated document. The whole
+// document must arrive through a pipe.
 test("match writes its whole answer through a pipe, past 64 KB", () => {
   const paths = Array.from(
     { length: 600 },

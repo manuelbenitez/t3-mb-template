@@ -18,5 +18,5 @@
 Vitest with `unplugin-swc` (esbuild drops the decorator metadata Nest's DI needs). Specs sit next to the code as `*.spec.ts`; `*.e2e.spec.ts` boot the real `AppModule` against an in-memory MongoDB through `src/testing/test-app.ts`, with the same pipes, filter and prefix as `main.ts`.
 
 - `pnpm --filter @acme/api test`: every spec.
-- `pnpm --filter @acme/api test:e2e`: the e2e specs (the lifecycle suite the PR gate asks for when auth or users change).
+- `pnpm --filter @acme/api test:e2e`: the e2e specs (the lifecycle suite; `pnpm test` runs them in CI, `bash scripts/lifecycle-suite.sh` by hand when auth or users change).
 - `pnpm --filter @acme/api boot:check`: starts the built `dist/main.js` against an in-memory MongoDB and waits for Nest's success line. Typecheck, build and tests each resolve modules their own way; only this proves the compiled app starts.

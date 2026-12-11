@@ -2,7 +2,7 @@
 
 Engineering docs for this repository: how it is built, why, and how to change it safely. The source of truth for backend and frontend behaviour. Not user documentation.
 
-**The rule:** a commit that changes code under `apps/api/src` updates a page here; one under `apps/nextjs/src` or `packages/ui/src` updates a page under `frontend/`. The docs gate blocks the commit otherwise (see [runbooks/local-gates.md](runbooks/local-gates.md)). Which page belongs to which path is in `.claude/review-map.yml`; `bash scripts/obligations.sh` lists what a branch still owes.
+**The rule:** a commit that changes code under `apps/api/src` updates a page here; one under `apps/nextjs/src` or `packages/ui/src` updates a page under `frontend/`. `bash scripts/obligations.sh` names the page and the PR template lists the rule; no check blocks it (see [runbooks/local-gates.md](runbooks/local-gates.md)). Which page belongs to which path is in `.claude/review-map.yml`; `bash scripts/obligations.sh` lists what a branch still owes.
 
 ## Architecture
 
@@ -26,9 +26,9 @@ Engineering docs for this repository: how it is built, why, and how to change it
 
 ## Runbooks
 
-| Page                                               | Covers                                                                                   |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [runbooks/local-gates.md](runbooks/local-gates.md) | The Claude Code hooks: every commit, push and PR gate, the review evidence, the bypasses |
+| Page                                               | Covers                                                                                                           |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [runbooks/local-gates.md](runbooks/local-gates.md) | Every check: lefthook on commit and push, CI and `ci-ok`, the `main` ruleset, the edit-time hooks, the ways past |
 
 ## Adding a page
 

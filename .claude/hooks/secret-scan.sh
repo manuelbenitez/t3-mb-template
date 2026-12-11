@@ -8,7 +8,7 @@ f=$(jq -r '.tool_input.file_path // .tool_response.filePath // empty')
 [ -z "$f" ] && exit 0
 [ -f "$f" ] || exit 0
 
-# The exemption list is shared with the commit gate (secret_exempt_path, B19).
+# The exemption list is shared with scripts/staged-secrets.sh (secret_exempt_path).
 secret_exempt_path "$f" && exit 0
 
 hits=""

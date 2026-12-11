@@ -1,0 +1,32 @@
+# Git hooks for every checkout: `pnpm install` runs `lefthook install`.
+# Fast checks only. CI runs typecheck, the tests, the hook tests and gitleaks
+# (internal-docs/runbooks/local-gates.md). Skip once with --no-verify.
+pre-commit:
+  parallel: true
+  commands:
+    prettier:
+      glob: "*.{js,jsx,ts,tsx,mts,cts,mjs,cjs,json,md,mdx,yml,yaml,css}"
+      # pnpm writes the lockfile and the workspace file in its own style
+      # (single quotes); prettier would requote them on every install.
+      exclude:
+        - "pnpm-lock.yaml"
+        - "**/pnpm-lock.yaml"
+        - "pnpm-workspace.yaml"
+      run: pnpm exec prettier --write --ignore-unknown --log-level warn {staged_files}
+      stage_fixed: true
+    eslint:
+      glob: "*.{js,jsx,ts,tsx,mts,cts,mjs,cjs}"
+      run: bash scripts/eslint-staged.sh {staged_files}
+    secrets:
+      run: bash scripts/staged-secrets.sh
+
+commit-msg:
+  commands:
+    no-ai-attribution:
+      run: bash scripts/commit-msg-check.sh {1}
+
+pre-push:
+  commands:
+    not-main:
+      use_stdin: true
+      run: bash scripts/pre-push-check.sh
