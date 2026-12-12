@@ -87,7 +87,8 @@ never_docs_only:
     "**/*.mjs",
   ]
 
-# A PR whose diff touches these must carry a lifecycle-suite marker for HEAD's tree.
+# A change here runs the lifecycle suite before the push (bash scripts/lifecycle-suite.sh;
+# obligations.sh says so). CI runs the same suite in `pnpm test`.
 lifecycle:
   [
     "apps/api/src/auth/**",
