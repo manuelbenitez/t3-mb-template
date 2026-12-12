@@ -187,7 +187,7 @@ describe("jsdoc rules", () => {
     assert.deepEqual(summaryOnly.jsdoc, []);
   });
 
-  it("require a second block on an export-default overload implementation", async () => {
+  it("take one block above an export-default overload set's first signature", async () => {
     const { jsdoc } = await lint(
       "src/overload.ts",
       [
@@ -203,12 +203,7 @@ describe("jsdoc rules", () => {
         "",
       ].join("\n"),
     );
-    assert.deepEqual(
-      jsdoc
-        .filter((m) => m.ruleId === "jsdoc/require-jsdoc")
-        .map((m) => m.line),
-      [7],
-    );
+    assert.deepEqual(jsdoc, []);
   });
 
   it("require JSDoc on the methods of a class inside a function", async () => {

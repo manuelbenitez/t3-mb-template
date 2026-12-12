@@ -36,7 +36,6 @@ const docExempt = ["inheritdoc", ...pragmaTags];
 
 /** The declaration nodes a JSDoc block attaches to outside a class body. */
 const declarations = [
-  'ExportNamedDeclaration[declaration.type="VariableDeclaration"]',
   'ExportDefaultDeclaration[declaration.type="ArrowFunctionExpression"]',
   "VariableDeclaration",
   "FunctionDeclaration",
@@ -121,7 +120,7 @@ export default tseslint.config(
       // directly on a declaration it would stand in for the JSDoc, and so would
       // an @inheritdoc with no member to inherit from. This rule matches nothing
       // for a selector with a combinator, so one plain entry per node; the
-      // export forms are the ones the inner node does not see.
+      // export-default arrow is the one form the inner node does not see.
       "jsdoc/no-restricted-syntax": [
         "error",
         {
